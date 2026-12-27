@@ -166,7 +166,7 @@ class ScheduleLifecycleAndDragDropTest {
     void dragDropDetectsInvigilatorBusyTimeConflictFromDb() {
         LocalDate targetDate = LocalDate.of(2026, 12, 12);
         ExamSchedule draft = ExamSchedule.builder().id(1L).status("DRAFT").isLocked(false).build();
-        Room targetRoom = Room.builder().id(2L).roomCode("A102").capacity(40).roomType("THEORY").build();
+        Room targetRoom = Room.builder().id(2L).roomCode("A102").capacity(40).roomType("STANDARD").build();
         Invigilator gv = Invigilator.builder().id(99L).fullName("Nguyễn Văn B").maxDutySlots(8).build();
         Subject subj = Subject.builder().id(1L).subjectCode("MATH1").subjectName("Giải tích").isGeneral(true).examFormat("MULTIPLE_CHOICE").specialRoomRequirement("NONE").build();
         ExamSession moving = ExamSession.builder().id(5L).examSchedule(draft).examDate(LocalDate.of(2026, 12, 10)).timeSlot(1).room(targetRoom).subject(subj).invigilators(List.of(gv)).registrations(List.of()).build();
@@ -192,8 +192,8 @@ class ScheduleLifecycleAndDragDropTest {
     void dragDropSuccessPersistsAndLogsAudit() {
         LocalDate targetDate = LocalDate.of(2026, 12, 14);
         ExamSchedule draft = ExamSchedule.builder().id(1L).status("DRAFT").isLocked(false).build();
-        Room oldRoom = Room.builder().id(1L).roomCode("A101").capacity(40).roomType("THEORY").build();
-        Room targetRoom = Room.builder().id(2L).roomCode("A102").capacity(40).roomType("THEORY").build();
+        Room oldRoom = Room.builder().id(1L).roomCode("A101").capacity(40).roomType("STANDARD").build();
+        Room targetRoom = Room.builder().id(2L).roomCode("A102").capacity(40).roomType("STANDARD").build();
         Subject subj = Subject.builder().id(1L).subjectCode("MATH1").subjectName("Giải tích").isGeneral(true).examFormat("MULTIPLE_CHOICE").specialRoomRequirement("NONE").build();
         Invigilator gv1 = Invigilator.builder().id(10L).fullName("Nguyễn Văn A").maxDutySlots(8).build();
         ExamSession moving = ExamSession.builder().id(5L).examSchedule(draft).examDate(LocalDate.of(2026, 12, 10)).timeSlot(1).room(oldRoom).subject(subj).invigilators(List.of(gv1)).registrations(List.of()).build();

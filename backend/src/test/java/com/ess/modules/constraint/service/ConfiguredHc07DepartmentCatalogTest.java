@@ -39,7 +39,7 @@ class ConfiguredHc07DepartmentCatalogTest {
     private static final String TEACHING_FILE = "app.hc07.teaching-catalog-file=";
     private static final String FILE = "app.hc07.department-catalog-file=";
     private static final LocalDate DAY = LocalDate.of(2027, 1, 4);
-    private static final Room ROOM = Room.builder().id(1L).roomType("STANDARD").capacity(30).build();
+    private static final Room ROOM = Room.builder().id(1L).roomType("LAB").capacity(30).build();
     private static final Room LAB = Room.builder().id(2L).roomType("LAB").capacity(30).build();
 
     @TempDir

@@ -184,7 +184,7 @@ class ScheduleLifecycleFlowRegressionTest {
         var day = LocalDate.of(2027, 1, 15);
         var subject = Subject.builder().id(46L).subjectCode("IT-A").subjectName("Synthetic theory")
                 .faculty("Công nghệ thông tin").examFormat("ESSAY").build();
-        var room = Room.builder().id(47L).roomCode("SYN-1").capacity(20).roomType("THEORY").build();
+        var room = Room.builder().id(47L).roomCode("SYN-1").capacity(20).roomType("STANDARD").build();
         var proctors = List.of(
                 Invigilator.builder().id(57L).facultyId(1L).departmentId(10L).isActive(true).maxDutySlots(3).build(),
                 Invigilator.builder().id(58L).facultyId(1L).departmentId(20L).isActive(true).maxDutySlots(3).build());

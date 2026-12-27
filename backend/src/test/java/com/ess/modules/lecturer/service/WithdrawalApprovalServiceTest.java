@@ -280,6 +280,7 @@ class WithdrawalApprovalServiceTest {
                 .departmentId(essay ? 88L : 11L).isActive(true).build();
         var oral = Subject.builder().id(1L).subjectCode("SYNTH-ORAL").examFormat(format).responsibleDepartmentId(11L).faculty("CNTT").build();
         var session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2).subject(oral)
+                .room(Room.builder().id(1L).roomCode("SYN-R1").roomType(essay ? "STANDARD" : "LAB").capacity(40).build())
                 .invigilators(new ArrayList<>(List.of(leaving, stays))).build();
         var request = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L).status("PENDING").build();
         when(withdrawRequestRepository.findById(10L)).thenReturn(Optional.of(request));
@@ -311,6 +312,7 @@ class WithdrawalApprovalServiceTest {
         Subject oral = Subject.builder().id(1L).subjectCode("DEMO-UNMAPPED").subjectName("Synthetic oral")
                 .faculty("CNTT").examFormat("ORAL").build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
+                .room(Room.builder().id(1L).roomCode("SYN-LAB1").roomType("LAB").capacity(40).build())
                 .subject(oral).invigilators(new ArrayList<>(List.of(leaving, stays))).build();
         WithdrawRequest request = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
                 .status("PENDING").build();
@@ -428,6 +430,7 @@ class WithdrawalApprovalServiceTest {
         Invigilator rep = Invigilator.builder().id(2L).fullName("GV Ngoại Ngữ").facultyId(5L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Subject english = Subject.builder().id(2L).subjectName("Tiếng Anh 1").examFormat("MULTIPLE_CHOICE").isGeneral(true).build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
+                .room(Room.builder().id(1L).roomCode("SYN-COMPUTER1").roomType("COMPUTER_ROOM").capacity(40).build())
                 .subject(english).invigilators(new ArrayList<>(List.of(orig))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L).status("PENDING").build();
 
@@ -452,7 +455,9 @@ class WithdrawalApprovalServiceTest {
         Invigilator orig = Invigilator.builder().id(1L).fullName("GV Gốc").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator rep = Invigilator.builder().id(2L).fullName("GV Thay Thế").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
-        ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2).subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).invigilators(new ArrayList<>(List.of(orig, stays))).build();
+        ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
+                .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
+                .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).invigilators(new ArrayList<>(List.of(orig, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
                 .status("PENDING").proposedSubstituteId(99L).build();
 
@@ -482,8 +487,8 @@ class WithdrawalApprovalServiceTest {
         var staying = Invigilator.builder().id(3L).facultyId(1L).departmentId(3L).isActive(true).build();
         var schedule = ExamSchedule.builder().id(88L).status("DRAFT")
                 .startDate(examDate.minusDays(3)).endDate(examDate).build();
-        var subject = Subject.builder().id(1L).subjectCode("SYNTH-DRAWING").subjectName("Bài thi vẽ")
-                .faculty("CNTT").examFormat("ESSAY").specialRoomRequirement("DRAWING").build();
+        var subject = Subject.builder().id(1L).subjectCode("SYNTH-ROOM-REQ").subjectName("Bài thi tự luận có yêu cầu phòng máy")
+                .faculty("CNTT").examFormat("ESSAY").specialRoomRequirement("COMPUTER_ROOM").build();
         var room = Room.builder().id(5L).roomCode("SYNTH-R5").roomType("STANDARD").capacity(30).build();
         var session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2).examSchedule(schedule)
                 .room(room).subject(subject).invigilators(new ArrayList<>(List.of(leaving, staying))).build();
@@ -497,7 +502,7 @@ class WithdrawalApprovalServiceTest {
                 () -> service.approveWithdrawRequest(10L, 2L, "officer"));
         assertEquals(409, wrongRoom.getCode());
         assertTrue(wrongRoom.getMessage().contains("HC-08"));
-        room.setRoomType("DRAWING");
+        room.setRoomType("COMPUTER_ROOM");
         session.setExamDate(examDate.plusDays(1));
         var outside = assertThrows(BusinessException.class,
                 () -> service.approveWithdrawRequest(10L, 2L, "officer"));
@@ -576,6 +581,7 @@ class WithdrawalApprovalServiceTest {
         Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).build();
         Invigilator nominee = Invigilator.builder().id(2L).departmentId(20L).maxDutySlots(8).isActive(true).build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
+                .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
                 .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY"))
                 .invigilators(new ArrayList<>(List.of(leaves, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(20L).teacherId(1L).sessionId(100L)

@@ -82,7 +82,7 @@ class CoreSolverAndQueueTest {
                 Subject.builder().id(2L).subjectCode("IT201").responsibleDepartmentId(1L).subjectName("Thực hành Java").isGeneral(false).examFormat("PRACTICAL").specialRoomRequirement("LAB").expectedStudents(30).defaultDuration(90).build()
         );
         List<Room> rooms = List.of(
-                Room.builder().id(1L).roomCode("A101").capacity(45).roomType("THEORY").isActive(true).build(),
+                Room.builder().id(1L).roomCode("A101").capacity(45).roomType("STANDARD").isActive(true).build(),
                 Room.builder().id(2L).roomCode("LAB01").capacity(40).roomType("LAB").isActive(true).build()
         );
         List<Invigilator> invs = List.of(
@@ -205,7 +205,7 @@ class CoreSolverAndQueueTest {
     void heuristicSolverRespectsLecturerBusyTimeFromDb() {
         LocalDate d1 = LocalDate.of(2026, 12, 10);
         Subject subj = Subject.builder().id(1L).subjectCode("IT101").subjectName("Toán rời rạc").isGeneral(false).examFormat("ESSAY").specialRoomRequirement("NONE").expectedStudents(30).defaultDuration(90).build();
-        Room room = Room.builder().id(1L).roomCode("A101").capacity(40).roomType("THEORY").isActive(true).build();
+        Room room = Room.builder().id(1L).roomCode("A101").capacity(40).roomType("STANDARD").isActive(true).build();
         List<Invigilator> invs = List.of(
                 Invigilator.builder().id(1L).fullName("GV 1").maxDutySlots(8).isActive(true).departmentId(1L).build(),
                 Invigilator.builder().id(2L).fullName("GV 2").maxDutySlots(8).isActive(true).departmentId(2L).build()

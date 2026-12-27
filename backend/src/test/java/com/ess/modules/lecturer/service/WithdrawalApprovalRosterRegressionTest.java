@@ -6,6 +6,7 @@ import com.ess.modules.constraint.entity.ExamSlotConfig;
 import com.ess.modules.constraint.entity.ExamTimeframeConfig;
 import com.ess.modules.constraint.repository.ExamTimeframeConfigRepository;
 import com.ess.modules.schedule.service.LifecycleSuccessAuditWriter;
+import com.ess.modules.room.entity.Room;
 import com.ess.modules.student.entity.Subject;
 import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.lecturer.entity.WithdrawRequest;
@@ -330,6 +331,7 @@ class WithdrawalApprovalRosterRegressionTest {
         when(candidates.isAvailableForSession(any(), any(), any())).thenReturn(true);
 
         ExamSession session = ExamSession.builder().id(100L).status("SCHEDULED")
+                .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
                 .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY"))
                 .examSchedule(ExamSchedule.builder().id(7L).status("DRAFT").isLocked(false).build())
                 .examDate(LocalDate.now().plusDays(10)).timeSlot(2)

@@ -19,6 +19,7 @@ import com.ess.modules.lecturer.repository.WithdrawRequestRepository;
 import com.ess.modules.schedule.entity.ExamSchedule;
 import com.ess.modules.schedule.entity.ExamSession;
 import com.ess.modules.schedule.repository.ExamSessionRepository;
+import com.ess.modules.room.entity.Room;
 import com.ess.modules.student.entity.Subject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -140,6 +141,7 @@ class WithdrawalSwapFlowTest {
                 .durationMinutes(90)
                 .status("SCHEDULED")
                 .examSchedule(schedule)
+                .room(Room.builder().id(1L).roomCode("B101").roomType(invigilators.length == 1 ? "COMPUTER_ROOM" : "STANDARD").capacity(40).build())
                 .subject(Subject.builder()
                         .id(1L).subjectCode("IT202").subjectName("Hệ điều hành")
                         .faculty("Công nghệ Thông tin")

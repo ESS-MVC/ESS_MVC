@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 class Hc07DemoCatalogBindingTest {
     private static final LocalDate DAY = LocalDate.of(2027, 1, 4);
     private static final Room ROOM = Room.builder().id(1L).roomType("STANDARD").capacity(30).build();
+    private static final Room LAB = Room.builder().id(2L).roomType("LAB").capacity(30).build();
     private static final String FIXTURE = "app.demo.hc07.department-by-subject[DEMO-HC07]=77";
 
     @Configuration(proxyBeanMethods = false)
@@ -51,15 +52,15 @@ class Hc07DemoCatalogBindingTest {
             var owner = subject("demo-hc07");
             assertThat(context.getBean(Hc07DepartmentPolicy.class).resolve(owner).unresolved()).isTrue();
             owner.setResponsibleDepartmentId(77L);
-            var good = exam(owner, proctor(1L, 1L, 77L), proctor(2L, 1L, 77L));
-            var wrongEvenWhenEqual = exam(owner, proctor(1L, 1L, 88L), proctor(2L, 1L, 88L));
-            var missingProctor = exam(owner, proctor(1L, 1L, 77L), proctor(2L, 1L, null));
-            var wrongFaculty = exam(owner, proctor(1L, 2L, 77L), proctor(2L, 1L, 77L));
+            var good = exam(owner, LAB, proctor(1L, 1L, 77L), proctor(2L, 1L, 77L));
+            var wrongEvenWhenEqual = exam(owner, LAB, proctor(1L, 1L, 88L), proctor(2L, 1L, 88L));
+            var missingProctor = exam(owner, LAB, proctor(1L, 1L, 77L), proctor(2L, 1L, null));
+            var wrongFaculty = exam(owner, LAB, proctor(1L, 2L, 77L), proctor(2L, 1L, 77L));
             assertThat(check(validator, good)).isEmpty();
             assertThat(check(validator, wrongEvenWhenEqual)).containsExactly("HC07_DEPARTMENT_MISMATCH");
             assertThat(check(validator, missingProctor)).containsExactly("HC07_DEPARTMENT_MISMATCH");
             assertThat(check(validator, wrongFaculty)).containsExactly("HC06_FACULTY_MISMATCH");
-            assertThat(validator.validateDragDrop(wrongEvenWhenEqual, DAY, 1, ROOM, List.of()))
+            assertThat(validator.validateDragDrop(wrongEvenWhenEqual, DAY, 1, LAB, List.of()))
                     .extracting(Conflict::getConflictType).containsExactly("HC07_DEPARTMENT_MISMATCH");
         });
     }
@@ -69,7 +70,7 @@ class Hc07DemoCatalogBindingTest {
         demo.run(context -> {
             var validator = context.getBean(HardConstraintValidator.class);
             var policy = context.getBean(Hc07DepartmentPolicy.class);
-            var missing = exam(subject("DEMO-UNKNOWN"), proctor(1L, 1L, 77L), proctor(2L, 1L, 77L));
+            var missing = exam(subject("DEMO-UNKNOWN"), LAB, proctor(1L, 1L, 77L), proctor(2L, 1L, 77L));
             assertThat(check(validator, missing)).containsExactly("HC07_DEPARTMENT_UNRESOLVED");
             var config = mock(ConstraintConfigService.class);
             when(config.getHardConstraints()).thenReturn(List.of(
@@ -92,12 +93,12 @@ class Hc07DemoCatalogBindingTest {
     void draggingATheorySessionDoesNotBlockOnUnrelatedMissingPracticalCatalog() {
         demo.run(context -> {
             var validator = context.getBean(HardConstraintValidator.class);
-            var missing = exam(subject("DEMO-UNKNOWN"), proctor(21L, 1L, 77L), proctor(22L, 1L, 77L));
+            var missing = exam(subject("DEMO-UNKNOWN"), LAB, proctor(21L, 1L, 77L), proctor(22L, 1L, 77L));
             missing.setId(2L);
             missing.setTimeSlot(2);
             var theorySubject = Subject.builder().subjectCode("DEMO-THEORY")
                     .subjectName("Synthetic essay").faculty("CNTT").examFormat("ESSAY").build();
-            var theory = exam(theorySubject, proctor(1L, 1L, 77L), proctor(2L, 1L, 88L));
+            var theory = exam(theorySubject, ROOM, proctor(1L, 1L, 77L), proctor(2L, 1L, 88L));
             assertThat(validator.validateDragDrop(theory, DAY, 1, ROOM, List.of(missing))).isEmpty();
             assertThat(validator.validateAll9HardConstraints(List.of(theory, missing), List.of(), true))
                     .extracting(Conflict::getConflictType).containsExactly("HC07_DEPARTMENT_UNRESOLVED");
@@ -118,8 +119,8 @@ class Hc07DemoCatalogBindingTest {
         return Invigilator.builder().id(id).facultyId(faculty).departmentId(department).build();
     }
 
-    private static ExamSession exam(Subject subject, Invigilator first, Invigilator second) {
-        return ExamSession.builder().id(1L).subject(subject).room(ROOM).examDate(DAY).timeSlot(1)
+    private static ExamSession exam(Subject subject, Room room, Invigilator first, Invigilator second) {
+        return ExamSession.builder().id(1L).subject(subject).room(room).examDate(DAY).timeSlot(1)
                 .invigilators(List.of(first, second)).build();
     }
 }

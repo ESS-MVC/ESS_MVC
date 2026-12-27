@@ -87,7 +87,7 @@ class InvigilatorDutyServiceBranchTest {
         return ExamSession.builder()
                 .id(id).examDate(date).timeSlot(slot).durationMinutes(90)
                 .examSchedule(ExamSchedule.builder().id(7L).academicTerm("HK1").status("PUBLISHED").build())
-                .room(Room.builder().id(1L).roomCode("B101").build())
+                .room(Room.builder().id(1L).roomCode("B101").roomType("STANDARD").capacity(40).build())
                 .subject(Subject.builder().id(1L).subjectCode("IT202").responsibleDepartmentId(10L).subjectName("Hệ điều hành")
                         .faculty("CNTT").examFormat("ESSAY").isGeneral(false).build())
                 .invigilators(new ArrayList<>(List.of(invs)))
@@ -610,6 +610,7 @@ class InvigilatorDutyServiceBranchTest {
     void approve_NullScheduleAndMinimalData() {
         Invigilator replacement = teacher(2L, "GV002", "B", 1L, 10L, 0, true);
         ExamSession session = ExamSession.builder().id(88L).examDate(LocalDate.of(2026, 12, 25)).timeSlot(1)
+                .room(Room.builder().id(1L).roomCode("B101").roomType("STANDARD").capacity(40).build())
                 .subject(Subject.builder().subjectCode("SYN-MINIMAL-ESSAY").subjectName("Synthetic written exam")
                         .examFormat("ESSAY").isGeneral(true).build())
                 .invigilators(new ArrayList<>(List.of(teacher(1L, "GV001", "A", 1L, 10L, 8, true),

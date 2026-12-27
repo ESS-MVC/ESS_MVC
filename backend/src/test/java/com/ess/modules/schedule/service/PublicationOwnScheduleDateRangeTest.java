@@ -151,6 +151,7 @@ class PublicationOwnScheduleDateRangeTest {
         var fixture = new Fixture(FIRST, LAST, FIRST);
         fixture.timeframe.setSlots(List.of(ExamSlotConfig.builder().slotNumber(1)
                 .durationMinutes(90).enabled(true).build()));
+        fixture.exam.getRoom().setRoomType("LAB");
         fixture.exam.setSubject(Subject.builder().id(8L).subjectCode("DEMO-PUBLISH-HC07")
                 .subjectName("Synthetic oral publication").faculty("CNTT").examFormat("ORAL")
                 .defaultDuration(90).build());

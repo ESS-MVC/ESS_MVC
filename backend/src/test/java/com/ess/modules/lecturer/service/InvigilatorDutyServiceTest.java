@@ -99,7 +99,7 @@ class InvigilatorDutyServiceTest {
         return ExamSession.builder()
                 .id(100L).examDate(LocalDate.of(2026, 12, 31)).timeSlot(2).durationMinutes(90)
                 .examSchedule(ExamSchedule.builder().id(7L).academicTerm("HK1").status("PUBLISHED").build())
-                .room(Room.builder().id(1L).roomCode("B101").build())
+                .room(Room.builder().id(1L).roomCode("B101").roomType("STANDARD").capacity(40).build())
                 .subject(Subject.builder().id(1L).subjectCode("IT202").subjectName("Hệ điều hành")
                         .faculty("CNTT").examFormat("ESSAY").isGeneral(false).build())
                 .invigilators(new ArrayList<>(List.of(invigilators)))
