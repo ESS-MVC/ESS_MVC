@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chỉnh sửa tài khoản | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card people-form">
+<a th:href="@{/mvc/users/{id}(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">← Chi tiết tài khoản</a>
+<h1 th:text="|Chỉnh sửa ${user.username}|"></h1><div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="post" data-single-submit th:action="@{/mvc/users/{id}/edit(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}" th:object="${editForm}">
+<label for="fullName">Họ tên</label><input id="fullName" th:field="*{fullName}" required>
+<label for="email">Email</label><input id="email" type="email" th:field="*{email}" required>
+<label for="roleName">Vai trò</label><select id="roleName" th:field="*{roleName}">
+<option value="">Không đổi vai trò</option><option th:each="r : ${roles}" th:value="${r.key}" th:text="${r.value}"></option></select>
+<p class="muted">Thay đổi vai trò sẽ thu hồi các phiên đăng nhập hiện tại.</p>
+<button class="primary" type="submit" data-pending-label="Đang xử lý…">Lưu</button>
+</form></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

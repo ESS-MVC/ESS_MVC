@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phòng thi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Phòng thi</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<form class="card filters" method="get" th:action="@{/mvc/catalog/rooms}">
+<label>Tòa nhà <input name="building" th:value="${building}" placeholder="Tất cả tòa nhà"></label>
+<label>Loại phòng <select name="roomType"><option value="">Tất cả</option>
+<option th:each="r : ${roomTypes}" th:value="${r}" th:text="${roomLabels[r]}" th:selected="${r == roomType}"></option></select></label>
+<button type="submit" class="secondary">Lọc</button><a th:href="@{/mvc/catalog/rooms}">Xóa bộ lọc</a>
+</form>
+<div class="catalog-actions">
+<a th:if="${canEdit}" th:href="@{/mvc/catalog/rooms/new}">+ Thêm phòng thi</a>
+<a th:href="@{/mvc/catalog/rooms/export(building=${building},roomType=${roomType})}">Xuất Excel theo bộ lọc</a>
+</div>
+<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/rooms/import}">
+<label>Nhập Excel <input name="file" type="file" accept=".xlsx" required></label>
+<button type="submit" class="secondary">Nhập phòng thi</button>
+<small>Nhập Excel theo mẫu xuất hiện có. Dữ liệu mới chỉ dùng mã LAB, STANDARD hoặc COMPUTER_ROOM. Dữ liệu cũ AUDITORIUM và DRAWING vẫn xem/xuất được nhưng không được tạo mới qua Excel.</small>
+</form>
+<div class="card catalog-table"><table><thead><tr><th>Mã phòng</th><th>Loại</th><th>Sức chứa</th><th>Tòa nhà</th><th>Tầng</th><th>Hoạt động</th><th th:if="${canEdit}">Thao tác</th></tr></thead>
+<tbody><tr th:each="r : ${rows.items}"><td th:text="${r.roomCode}"></td><td th:text="${roomLabels[r.roomType]}"></td><td th:text="${r.capacity}"></td>
+<td th:text="${r.building ?: '—'}"></td><td th:text="${r.floor}"></td><td th:text="${r.isActive ? 'Có' : 'Không'}"></td>
+<td th:if="${canEdit}"><a th:href="@{/mvc/catalog/rooms/{id}/edit(id=${r.id})}">Sửa</a></td></tr>
+<tr th:if="${#lists.isEmpty(rows.items)}"><td th:colspan="${canEdit ? 7 : 6}">Không tìm thấy phòng thi.</td></tr></tbody></table></div>
+<nav class="catalog-pages" aria-label="Phân trang phòng thi">
+<a th:if="${rows.page > 0}" th:href="@{/mvc/catalog/rooms(page=${rows.page - 1},building=${building},roomType=${roomType})}">Trước</a>
+<span th:text="|Trang ${rows.page + 1} · ${rows.totalElements} phòng thi|"></span>
+<a th:if="${rows.page + 1 < rows.totalPages}" th:href="@{/mvc/catalog/rooms(page=${rows.page + 1},building=${building},roomType=${roomType})}">Sau</a>
+</nav>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

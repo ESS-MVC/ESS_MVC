@@ -1,0 +1,2 @@
+# Preserve accepted source bytes; prevent platform auto-conversion.
+* -text

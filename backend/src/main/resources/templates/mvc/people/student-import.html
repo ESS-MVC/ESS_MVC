@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nhập sinh viên từ Excel | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card people-form">
+<a th:href="@{/mvc/students}">← Danh sách sinh viên</a><h1>Nhập sinh viên từ Excel</h1><div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="post" th:action="@{/mvc/students/import}" enctype="multipart/form-data">
+<label for="semesterId">Mã học kỳ của dữ liệu</label><input id="semesterId" name="semesterId" th:value="${semesterId}" placeholder="VD: 2024.1" maxlength="50" required>
+<label for="file">Tệp Excel (.xlsx, .xls)</label><input id="file" name="file" type="file" accept=".xlsx,.xls" required>
+<p class="muted">Dùng mẫu nhập sinh viên và đăng ký học phần của ESS. Dịch vụ nhập sẽ kiểm tra lỗi trước khi lưu.</p>
+<button type="submit" class="primary">Nhập theo học kỳ</button></form>
+<div class="people-note" th:if="${result != null}" role="alert">
+<h2>Kết quả kiểm tra</h2><p th:text="|Tổng ${result.totalRows} dòng · Đã nhập ${result.importedRows} · Lỗi ${result.failedRows}|"></p>
+<div class="people-table" th:if="${!result.errors.isEmpty()}"><table><thead><tr><th scope="col">Dòng</th><th scope="col">Trường</th><th scope="col">Lỗi</th></tr></thead>
+<tbody><tr th:each="e : ${result.errors}"><td th:text="${e.row}"></td><td th:text="${e.field}"></td><td th:text="${e.reason}"></td></tr></tbody></table></div>
+</div>
+<details class="people-note"><summary>Nhập nhanh theo lịch được chọn</summary>
+<p class="muted">Chỉ dùng khi đã có phương án lịch hiện hành đúng kỳ; dịch vụ sẽ xác định kỳ từ phương án lịch.</p>
+<form method="post" th:action="@{/mvc/students/import}" enctype="multipart/form-data">
+<label for="quick-file">Tệp Excel (.xlsx, .xls)</label><input id="quick-file" name="file" type="file" accept=".xlsx,.xls" required>
+<button type="submit" class="primary">Nhập nhanh</button></form></details>
+</section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

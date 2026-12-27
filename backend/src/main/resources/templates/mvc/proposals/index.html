@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Đề xuất đồng coi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header><main class="container"><section class="hero"><h1>Đề xuất đồng coi thi TH/VĐ</h1><p>Giữ nguyên giảng viên trực tiếp. Chỉ với ca nháp đủ dữ liệu và chưa khóa; không sử dụng luồng rút ca.</p></section>
+<p class="notice" th:if="${outcome}" th:text="|Trạng thái: ${outcome}|"></p><p class="alert" th:if="${error}" th:text="${error}"></p>
+<section class="card" th:if="${!officer}">
+<h2>Đề xuất mới</h2>
+<p>Chỉ chọn ca thực hành/vấn đáp nháp chưa khóa mà bạn là giảng viên trực tiếp được xác nhận.</p>
+<p th:if="${selection.staleSelection()}" class="alert" role="alert">Ca đã chọn không còn đủ điều kiện hoặc không thuộc bạn.</p>
+<p th:if="${selection.sessions().isEmpty()}">Không có ca đủ điều kiện đề xuất đồng coi.</p>
+<form th:if="${!selection.sessions().isEmpty()}" method="get" th:action="@{/mvc/co-invigilation/mine}">
+<label for="chooseSession">Chọn ca thi của bạn</label>
+<select id="chooseSession" name="sessionId" required>
+<option value="" disabled th:selected="${selection.selected() == null}">Chọn ca</option>
+<option th:each="s : ${selection.sessions()}" th:value="${s.id()}" th:selected="${selection.selected() != null and selection.selected().id() == s.id()}"
+th:text="|${s.subjectCode()} - ${s.subjectName()} · Lớp ${s.sectionCode()} · HK ${s.term()} · ${s.date()} · Ca ${s.slot()} · ${s.roomCode()}|"></option></select>
+<button type="submit" class="secondary">Xem người đồng coi gợi ý</button></form>
+<p th:if="${!selection.hookReady()}" class="alert">Chức năng áp dụng đề xuất đang chưa sẵn sàng.</p>
+<th:block th:if="${selection.hookReady() and selection.selected() != null}">
+<p th:if="${selection.nominees().isEmpty()}">Không tìm được giảng viên cùng bộ môn đủ điều kiện sơ bộ cho ca đã chọn.</p>
+<form th:if="${!selection.nominees().isEmpty()}" method="post" th:action="@{/mvc/co-invigilation/mine}">
+<input type="hidden" name="sessionId" th:value="${selection.selected().id()}">
+<p th:text="|Ca đang đề xuất: ${selection.selected().subjectCode()} · Lớp ${selection.selected().sectionCode()} · ${selection.selected().date()} · Ca ${selection.selected().slot()}|"></p>
+<label for="nomineeId">Giảng viên đồng coi gợi ý</label>
+<select id="nomineeId" name="nomineeId" required><option value="">Chọn giảng viên</option>
+<option th:each="n : ${selection.nominees()}" th:value="${n.id()}" th:text="|${n.code()} - ${n.name()}|"></option></select>
+<p class="muted">Danh sách dựa trên bộ môn, phân công hiện tại, lịch bận và định mức hiện có. Hệ thống kiểm tra lại đầy đủ 9 HC và quy tắc mới khi gửi, xác nhận, duyệt.</p>
+<label for="reason">Lý do</label><textarea id="reason" name="reason" maxlength="500" required></textarea>
+<button class="primary" type="submit">Gửi đề xuất</button></form></th:block></section>
+<section class="card"><h2>Danh sách đề xuất gần nhất (tối đa 200)</h2>
+<p class="alert" th:if="${officer and !hookReady}">Chưa tích hợp bộ kiểm tra toàn bộ ràng buộc để áp dụng. Không được duyệt thay đổi giám thị lúc này.</p>
+<p th:if="${#lists.isEmpty(rows)}">Không có đề xuất.</p>
+<article th:each="row : ${rows}" class="card"><h3 th:text="|Đề xuất #${row.id} — ${row.status}|"></h3>
+<p th:text="${labels[row.id].sessionLabel()}"></p>
+<p>Người đề xuất: <span th:text="${labels[row.id].requesterLabel()}"></span> · Người đồng coi: <span th:text="${labels[row.id].nomineeLabel()}"></span></p>
+<p th:text="${row.reason}"></p><p th:if="${row.decisionNote}" th:text="${row.decisionNote}"></p>
+<th:block th:if="${!officer and row.status.name() == 'PENDING_PEER' and teacherId == row.proposedInvigilatorId}">
+<form method="post" th:action="@{/mvc/co-invigilation/mine/{id}/peer(id=${row.id})}"><button name="accept" value="true" type="submit">Đồng ý</button></form>
+<form method="post" th:action="@{/mvc/co-invigilation/mine/{id}/peer(id=${row.id})}"><label>Lý do từ chối <input name="note" maxlength="500" required></label><button name="accept" value="false" type="submit">Từ chối</button></form></th:block>
+<form th:if="${!officer and teacherId == row.requestedByInvigilatorId and (row.status.name() == 'PENDING_PEER' or row.status.name() == 'PENDING_OFFICER')}" method="post" th:action="@{/mvc/co-invigilation/mine/{id}/cancel(id=${row.id})}"><label>Lý do hủy <input name="note" maxlength="500" required></label><button>Hủy đề xuất</button></form>
+<th:block th:if="${officer and row.status.name() == 'PENDING_OFFICER'}">
+<form th:if="${hookReady}" method="post" th:action="@{/mvc/co-invigilation/review/{id}(id=${row.id})}"><label>Ghi chú <input name="note" maxlength="500"></label><button name="approve" value="true" type="submit">Kiểm tra và áp dụng</button></form>
+<form method="post" th:action="@{/mvc/co-invigilation/review/{id}(id=${row.id})}"><label>Lý do từ chối <input name="note" maxlength="500" required></label><button name="approve" value="false" type="submit">Từ chối</button></form></th:block>
+</article></section></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

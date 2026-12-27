@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thông tin phòng thi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Thông tin phòng thi</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p><a th:href="@{/mvc/catalog/rooms}">← Danh sách phòng thi</a></p>
+<form class="card catalog-form" method="post" th:object="${form}" th:action="${id == null} ? @{/mvc/catalog/rooms} : @{/mvc/catalog/rooms/{id}(id=${id})}">
+<p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
+<p class="muted">Ba loại phòng của khoa: phòng thực hành (LAB), phòng lý thuyết/tự luận (STANDARD) và phòng máy tính (COMPUTER_ROOM). Phòng thực hành dành cho thi thực hành, vấn đáp; trắc nghiệm ưu tiên phòng máy, tự luận ưu tiên phòng lý thuyết.</p>
+<p class="muted" th:if="${id != null}">Có thể giữ nguyên loại phòng cũ hoặc chuyển sang một trong ba loại phòng của khoa; không được chuyển sang loại phòng cũ khác.</p>
+<div class="catalog-grid">
+<label>Mã phòng <input th:field="*{roomCode}" required maxlength="50"></label>
+<label>Loại phòng <select th:field="*{roomType}" required><option th:each="r : ${formRoomTypes}" th:value="${r}" th:text="${roomLabels[r]}"></option></select></label>
+<label>Sức chứa <input th:field="*{capacity}" type="number" min="1" max="500" required></label>
+<label>Tòa nhà <input th:field="*{building}"></label>
+<label>Tầng <input th:field="*{floor}" type="number"></label>
+<label class="check-label"><input type="checkbox" th:field="*{isActive}"> Đang hoạt động</label>
+</div>
+<button class="primary" type="submit">Lưu phòng thi</button>
+</form>
+<form th:if="${id != null}" class="card catalog-danger" method="post" th:action="@{/mvc/catalog/rooms/{id}/delete(id=${id})}">
+<p>Thao tác xóa vẫn áp dụng kiểm tra tham chiếu của bộ quản lý phòng.</p>
+<button type="submit" class="secondary">Xóa phòng thi</button>
+</form>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

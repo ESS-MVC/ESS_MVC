@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tài khoản | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card">
+<div class="section-heading"><div><p class="eyebrow">PHÂN QUYỀN</p><h1>Quản lý tài khoản</h1></div>
+<a class="people-button" th:if="${admin}" th:href="@{/mvc/users/new(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Tạo tài khoản</a></div>
+<div th:replace="~{mvc/people/messages :: messages}"></div>
+<p class="muted" th:unless="${admin}">Cán bộ khảo thí chỉ được tra cứu tài khoản.</p>
+<a class="people-button secondary" th:href="@{/mvc/users(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Làm mới danh sách</a>
+<dl class="people-metrics">
+<div><dt>Tổng tài khoản</dt><dd th:text="${stats.totalUsers}"></dd></div>
+<div><dt>Quản trị viên</dt><dd th:text="${stats.adminCount}"></dd></div>
+<div><dt>Khảo thí</dt><dd th:text="${stats.officerCount}"></dd></div>
+<div><dt>Giảng viên</dt><dd th:text="${stats.teacherCount}"></dd></div>
+<div><dt>Sinh viên</dt><dd th:text="${stats.studentCount}"></dd></div>
+<div><dt>Đã ghi nhận khóa</dt><dd th:text="${stats.lockedCount}"></dd></div>
+</dl>
+<form method="get" th:action="@{/mvc/users}" class="people-filters">
+<div><label for="keyword">Tìm tài khoản</label><input id="keyword" name="keyword" th:value="${keyword}" placeholder="Tên, email, tên đăng nhập"></div>
+<div><label for="role">Vai trò</label><select id="role" name="role"><option value="">Tất cả</option>
+<option th:each="r : ${roles}" th:value="${r.key}" th:text="${r.value}" th:selected="${r.key == roleFilter}"></option></select></div>
+<div th:if="${admin}"><label for="facultyCode">Khoa</label><select id="facultyCode" name="facultyCode"><option value="">Tất cả</option>
+<option th:each="f : ${faculties}" th:value="${f.code}" th:text="${f.name}" th:selected="${f.code == facultyCode}"></option></select></div>
+<div><label for="size">Dòng / trang</label><select id="size" name="size">
+<option value="10" th:selected="${size==10}">10</option><option value="20" th:selected="${size==20}">20</option><option value="50" th:selected="${size==50}">50</option>
+<option th:if="${size!=10 and size!=20 and size!=50}" th:value="${size}" th:text="${size}" selected></option></select></div>
+<button class="primary" type="submit" data-pending-label="Đang xử lý…">Áp dụng</button>
+</form>
+<div class="people-table"><table>
+<thead><tr><th scope="col">Tài khoản</th><th scope="col">Họ tên</th><th scope="col">Email</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col">Chi tiết</th></tr></thead>
+<tbody><tr th:each="user : ${users.content}">
+<td th:text="${user.username}"></td><td th:text="${user.fullName}"></td><td th:text="${user.email}"></td>
+<td th:text="${roles[user.role] ?: user.role}"></td><td><strong th:text="${statusById[user.id]}"></strong>
+<small th:if="${user.failedAttempts > 0}" th:text="| · Sai ${user.failedAttempts} lần|"></small>
+<small th:if="${user.lockedUntil != null}" th:text="| · Đến ${user.lockedUntil}|"></small></td>
+<td><a th:href="@{/mvc/users/{id}(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Xem</a>
+<div class="people-actions" th:if="${admin}">
+<a th:href="@{/mvc/users/{id}/edit(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Chỉnh sửa</a>
+<a th:href="@{/mvc/users/{id}/reset-password(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Đặt lại mật khẩu</a>
+<form method="post" data-single-submit th:action="@{/mvc/users/{id}/lock(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}"><input type="hidden" name="locked" th:value="${!user.locked}"><button type="submit" class="secondary" th:text="${user.locked?'Mở khóa':'Khóa'}" data-pending-label="Đang xử lý…"></button></form></div></td></tr>
+<tr th:if="${users.empty}"><td colspan="6">Không có tài khoản phù hợp.</td></tr></tbody>
+</table></div>
+<nav class="people-pager" aria-label="Phân trang tài khoản">
+<a th:if="${users.hasPrevious()}" th:href="@{/mvc/users(page=${users.number - 1},size=${size},keyword=${keyword},role=${roleFilter},facultyCode=${facultyCode})}">Trang trước</a>
+<span th:text="|${users.totalElements} tài khoản · Trang ${users.number + 1}/${users.totalPages > 0 ? users.totalPages : 1}|"></span>
+<a th:if="${users.hasNext()}" th:href="@{/mvc/users(page=${users.number + 1},size=${size},keyword=${keyword},role=${roleFilter},facultyCode=${facultyCode})}">Trang sau</a>
+</nav>
+</section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giảng viên | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Giảng viên</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<form class="card filters" method="get" th:action="@{/mvc/catalog/lecturers}">
+<label>Tìm giảng viên <input name="keyword" th:value="${keyword}" placeholder="Mã, tên hoặc email"></label>
+<label>Khoa <select name="facultyId"><option value="">Tất cả</option>
+<option th:each="f : ${faculties}" th:value="${f.id}" th:text="${f.name}" th:selected="${f.id == facultyId}"></option></select></label>
+<label>ID bộ môn <input name="departmentId" th:value="${departmentId}" inputmode="numeric" maxlength="19" pattern="[0-9]{1,19}"></label>
+<label>Trạng thái <select name="active"><option value="">Tất cả</option>
+<option value="true" th:selected="${active != null and active}">Hoạt động</option><option value="false" th:selected="${active != null and !active}">Ngừng phân công</option></select></label>
+<button type="submit" class="secondary">Lọc</button><a th:href="@{/mvc/catalog/lecturers}">Xóa bộ lọc</a>
+</form>
+<div class="catalog-actions">
+<a th:if="${canEdit}" th:href="@{/mvc/catalog/lecturers/new}">+ Thêm giảng viên</a>
+<a th:href="@{/mvc/catalog/lecturers/template}">Mẫu Excel có ID bộ môn</a>
+<a th:href="@{/mvc/catalog/lecturers/template(includeDepartment=false)}">Mẫu Excel cũ</a>
+</div>
+<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/lecturers/import}">
+<label>Nhập Excel <input name="file" type="file" accept=".xlsx" required></label>
+<button type="submit" class="secondary">Nhập giảng viên</button>
+<small>ID bộ môn khác ID khoa. Giữ dạng văn bản nếu ID dài hơn 15 chữ số.</small>
+</form>
+<div class="card catalog-table"><table><thead><tr><th>Mã</th><th>Họ tên</th><th>Email</th><th>Điện thoại</th><th>Khoa</th><th>ID bộ môn</th><th>Định mức</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+<tbody><tr th:each="r : ${rows.items}">
+<td th:text="${r.teacherCode}"></td><td th:text="${r.fullName}"></td><td th:text="${r.email}"></td><td th:text="${r.phone ?: '—'}"></td>
+<td th:text="${r.facultyId == null ? '—' : (facultyNames[r.facultyId] ?: r.facultyId)}"></td>
+<td th:text="${r.departmentIdExact ?: '—'}"></td><td th:text="${r.maxDutySlots}"></td><td th:text="${r.active ? 'Hoạt động' : 'Ngừng phân công'}"></td>
+<td><a th:href="@{/mvc/catalog/lecturers/{id}/busy-times(id=${r.id})}">Ca bận</a>
+<a th:if="${canEdit}" th:href="@{/mvc/catalog/lecturers/{id}/edit(id=${r.id})}"> · Sửa</a></td>
+</tr><tr th:if="${#lists.isEmpty(rows.items)}"><td colspan="9">Không tìm thấy giảng viên.</td></tr></tbody></table></div>
+<nav class="catalog-pages" aria-label="Phân trang giảng viên">
+<a th:if="${rows.page > 0}" th:href="@{/mvc/catalog/lecturers(page=${rows.page - 1},facultyId=${facultyId},departmentId=${departmentId},active=${active},keyword=${keyword})}">Trước</a>
+<span th:text="|Trang ${rows.page + 1} · ${rows.totalElements} giảng viên|"></span>
+<a th:if="${rows.page + 1 < rows.totalPages}" th:href="@{/mvc/catalog/lecturers(page=${rows.page + 1},facultyId=${facultyId},departmentId=${departmentId},active=${active},keyword=${keyword})}">Sau</a>
+</nav>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

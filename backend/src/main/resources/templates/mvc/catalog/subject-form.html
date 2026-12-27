@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thông tin môn học | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Thông tin môn học</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p><a th:href="@{/mvc/catalog/subjects}">← Danh sách môn học</a></p>
+<form class="card catalog-form" method="post" th:object="${form}" th:action="${id == null} ? @{/mvc/catalog/subjects} : @{/mvc/catalog/subjects/{id}(id=${id})}">
+<p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
+<div class="catalog-grid">
+<label>Mã môn <input th:field="*{subjectCode}" required maxlength="50"></label>
+<label>Tên môn <input th:field="*{subjectName}" required maxlength="255"></label>
+<label>Khoa <input th:field="*{faculty}" list="faculty-options" required maxlength="150"></label>
+<datalist id="faculty-options"><option th:each="f : ${faculties}" th:value="${f.name}"></option></datalist>
+<label>Hình thức thi <select th:field="*{examFormat}" required><option value="" disabled>Chọn hình thức</option>
+<option th:each="f : ${formats}" th:value="${f}" th:text="${f == 'THEORY' ? 'Lý thuyết (cũ, cần phân loại)' : f}"></option></select></label>
+<label>Yêu cầu phòng <select th:field="*{specialRoomRequirement}" required>
+<option th:each="r : ${roomRequirements}" th:value="${r}" th:text="${roomRequirementLabels[r]}"></option></select></label>
+<label>Thời lượng (phút) <select th:field="*{defaultDuration}" required>
+<option th:if="${legacyDuration != null}" th:value="${legacyDuration}" th:text="|${legacyDuration} phút (dữ liệu cũ, cần chuẩn hóa trước khi xếp lịch)|"></option>
+<option th:each="duration : ${durationOptions}" th:value="${duration}" th:text="|${duration} phút|"></option>
+</select></label>
+<label>Sĩ số dự kiến <input th:field="*{expectedStudents}" type="number" min="0" required></label>
+<label class="check-label"><input type="checkbox" th:field="*{general}"> Môn đại cương</label>
+</div>
+<p class="muted">Môn thực hành/vấn đáp mới bắt buộc chọn phòng thực hành (LAB), không chọn phòng máy. Trắc nghiệm ưu tiên phòng máy; tự luận ưu tiên phòng lý thuyết khi các điều kiện cho phép.</p>
+<p class="muted" th:if="${id != null}">Dữ liệu cũ có thể giữ nguyên cặp hình thức thi và yêu cầu phòng; muốn thay đổi phải dùng cặp phù hợp quy tắc mới.</p>
+<fieldset><legend>Bộ môn phụ trách</legend>
+<p class="muted">Môn thực hành và vấn đáp cần ID bộ môn phụ trách đã được xác minh trong cơ sở dữ liệu để xếp giám thị. Không dùng ID khoa thay thế.</p>
+<label th:if="${id != null}">Cách cập nhật ID bộ môn
+<select name="departmentAction"><option value="KEEP" th:selected="${departmentAction == 'KEEP'}">Giữ nguyên</option>
+<option value="SET" th:selected="${departmentAction == 'SET'}">Lưu ID nhập dưới đây</option>
+<option value="CLEAR" th:selected="${departmentAction == 'CLEAR'}">Xóa ID</option></select></label>
+<label>ID bộ môn <input name="departmentId" th:value="${departmentId}" inputmode="numeric" maxlength="19" pattern="[0-9]{1,19}"></label>
+</fieldset>
+<button class="primary" type="submit">Lưu môn học</button>
+</form>
+<form th:if="${id != null}" class="card catalog-danger" method="post" th:action="@{/mvc/catalog/subjects/{id}/delete(id=${id})}">
+<p>Chỉ xóa môn không còn được sử dụng theo quy tắc dữ liệu hiện có.</p><button type="submit" class="secondary">Xóa môn học</button>
+</form>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

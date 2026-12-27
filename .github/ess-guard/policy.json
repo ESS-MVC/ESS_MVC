@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "members": {
+    "khoi": "VanKhoiIT",
+    "dong": null,
+    "duong": null,
+    "hoang": null
+  },
+  "branch": {
+    "khoi": "feature/khoi-scheduling",
+    "dong": "feature/dong-catalog",
+    "duong": "feature/duong-lecturer",
+    "hoang": "feature/hoang-portal-admin"
+  },
+  "new_directories": {
+    "backend/src/main/java/com/ess/modules/admin/aspect": "hoang",
+    "backend/src/main/java/com/ess/modules/admin/controller": "hoang",
+    "backend/src/main/java/com/ess/modules/admin/dto": "hoang",
+    "backend/src/main/java/com/ess/modules/admin/entity": "hoang",
+    "backend/src/main/java/com/ess/modules/admin/repository": "hoang",
+    "backend/src/main/java/com/ess/modules/admin/service": "hoang",
+    "backend/src/main/java/com/ess/modules/auth/controller": "hoang",
+    "backend/src/main/java/com/ess/modules/auth/dto": "hoang",
+    "backend/src/main/java/com/ess/modules/auth/entity": "hoang",
+    "backend/src/main/java/com/ess/modules/auth/repository": "hoang",
+    "backend/src/main/java/com/ess/modules/auth/service": "hoang",
+    "backend/src/main/java/com/ess/modules/constraint/service/impl": "dong",
+    "backend/src/main/java/com/ess/modules/portal/controller": "hoang",
+    "backend/src/main/java/com/ess/modules/portal/dto": "hoang",
+    "backend/src/main/java/com/ess/modules/portal/entity": "hoang",
+    "backend/src/main/java/com/ess/modules/portal/repository": "hoang",
+    "backend/src/main/java/com/ess/modules/portal/service": "hoang",
+    "backend/src/main/java/com/ess/modules/report/controller": "hoang",
+    "backend/src/main/java/com/ess/modules/report/dto": "hoang",
+    "backend/src/main/java/com/ess/modules/report/service": "hoang",
+    "backend/src/main/java/com/ess/modules/room/controller": "dong",
+    "backend/src/main/java/com/ess/modules/room/dto": "dong",
+    "backend/src/main/java/com/ess/modules/room/entity": "dong",
+    "backend/src/main/java/com/ess/modules/room/repository": "dong",
+    "backend/src/main/java/com/ess/modules/room/service": "dong",
+    "backend/src/main/java/com/ess/modules/student/mapper": "hoang",
+    "backend/src/main/java/com/ess/modules/student/service/helper": "hoang",
+    "backend/src/main/java/com/ess/mvc/admin": "hoang",
+    "backend/src/main/java/com/ess/mvc/people": "hoang",
+    "backend/src/main/resources/templates/mvc/admin": "hoang",
+    "backend/src/main/resources/templates/mvc/people": "hoang",
+    "backend/src/test/java/com/ess/modules/admin": "hoang",
+    "backend/src/test/java/com/ess/modules/admin/aspect": "hoang",
+    "backend/src/test/java/com/ess/modules/admin/controller": "hoang",
+    "backend/src/test/java/com/ess/modules/admin/service": "hoang",
+    "backend/src/test/java/com/ess/modules/auth": "hoang",
+    "backend/src/test/java/com/ess/modules/auth/controller": "hoang",
+    "backend/src/test/java/com/ess/modules/auth/repository": "hoang",
+    "backend/src/test/java/com/ess/modules/auth/service": "hoang",
+    "backend/src/test/java/com/ess/modules/constraint/repository": "dong",
+    "backend/src/test/java/com/ess/modules/constraint/service/impl": "dong",
+    "backend/src/test/java/com/ess/modules/lecturer": "duong",
+    "backend/src/test/java/com/ess/modules/portal/controller": "hoang",
+    "backend/src/test/java/com/ess/modules/portal/service": "hoang",
+    "backend/src/test/java/com/ess/modules/report/controller": "hoang",
+    "backend/src/test/java/com/ess/modules/report/service": "hoang",
+    "backend/src/test/java/com/ess/modules/room/controller": "dong",
+    "backend/src/test/java/com/ess/modules/room/service": "dong",
+    "backend/src/test/java/com/ess/modules/student/dto": "hoang",
+    "backend/src/test/java/com/ess/modules/student/service/helper": "hoang",
+    "backend/src/test/java/com/ess/modules/student/service/impl": "hoang",
+    "backend/src/test/java/com/ess/mvc/admin": "hoang",
+    "backend/src/test/java/com/ess/mvc/people": "hoang",
+    "backend/src/test/java/com/ess/mvc/portal": "hoang",
+    "backend/src/test/java/com/ess/security": "hoang",
+    "backend/src/test/resources/test-data": "hoang"
+  },
+  "explicit_new_paths": {},
+  "shared_regions": {
+    "backend/src/main/java/com/ess/mvc/portal/TeacherPortalMvcController.java": {
+      "duong": {
+        "methods": [
+          "duties",
+          "export"
+        ],
+        "type_blocks": [
+          "DutyFilters"
+        ],
+        "fields": [
+          "exports"
+        ]
+      }
+    },
+    "backend/src/main/java/com/ess/mvc/schedule/ScheduleConstraintMvcController.java": {
+      "dong": {
+        "methods": [
+          "bindTimeframe",
+          "timeframe",
+          "saveTimeframe",
+          "initialTimeframe",
+          "defaultSlot"
+        ]
+      }
+    },
+    "backend/src/main/java/com/ess/mvc/schedule/ScheduleSeatingMvcController.java": {
+      "hoang": {
+        "methods": [
+          "roomAttendance",
+          "sessionAttendance",
+          "export"
+        ]
+      }
+    },
+    "backend/src/main/java/com/ess/modules/lecturer/service/InvigilatorDutyService.java": {
+      "duong": {
+        "methods": [
+          "getTeachingDutySchedule",
+          "generateICSFile"
+        ]
+      }
+    },
+    "backend/src/main/resources/templates/mvc/schedule/matrix-actions.html": {
+      "hoang": {
+        "html_blocks": [
+          {
+            "start": "<details id=\"master-export\"",
+            "end": "</details>"
+          }
+        ]
+      }
+    },
+    "backend/src/main/resources/templates/mvc/schedule/seating.html": {
+      "hoang": {
+        "html_blocks": [
+          {
+            "start": "<form method=\"post\" th:action=\"@{/mvc/schedules/{id}/rooms/{room}/attendance",
+            "end": "</form>"
+          },
+          {
+            "start": "<form method=\"post\" th:action=\"@{/mvc/schedules/sessions/{id}/attendance",
+            "end": "</form>"
+          }
+        ]
+      }
+    },
+    "backend/src/main/java/com/ess/mvc/portal/ReportingMvcController.java": {
+      "hoang": {
+        "methods": [
+          "overview",
+          "export"
+        ],
+        "fields": [
+          "reports"
+        ]
+      }
+    }
+  },
+  "always_frozen": [
+    "backend/src/main/java/com/ess/mvc/MvcIsolationGuard.java",
+    "backend/src/main/resources/application.yml",
+    "backend/src/main/resources/application.properties",
+    "backend/src/main/resources/META-INF/spring.factories",
+    "backend/src/main/resources/META-INF/spring/org.springframework.boot.env.EnvironmentPostProcessor",
+    "backend/pom.xml",
+    "backend/src/main/java/com/ess/common/util/CampusCatalogPolicy.java",
+    "backend/src/main/java/com/ess/common/util/ExamDurationPolicy.java"
+  ],
+  "always_review": [
+    "backend/src/main/java/com/ess/config/SecurityConfig.java",
+    "backend/src/main/java/com/ess/mvc/MvcSecurityConfig.java",
+    "backend/src/main/java/com/ess/mvc/MvcSessionAuthenticationFilter.java"
+  ]
+}

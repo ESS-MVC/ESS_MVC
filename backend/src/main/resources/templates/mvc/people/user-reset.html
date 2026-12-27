@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đặt lại mật khẩu | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card people-form">
+<a th:href="@{/mvc/users/{id}(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">← Chi tiết tài khoản</a>
+<h1>Đặt lại mật khẩu</h1><p th:text="|${user.fullName} (${user.username})|"></p><div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="post" data-single-submit th:action="@{/mvc/users/{id}/reset-password(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">
+<label for="newPassword">Mật khẩu mới</label><input id="newPassword" name="newPassword" type="password" minlength="6" autocomplete="new-password" required>
+<p class="muted">Đặt lại mật khẩu sẽ mở khóa tài khoản, đặt lại số lần đăng nhập sai và thu hồi các phiên cũ.</p>
+<button class="primary" type="submit" data-pending-label="Đang xử lý…">Đặt lại mật khẩu</button>
+</form></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

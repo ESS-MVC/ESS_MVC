@@ -1,0 +1,19 @@
+<!doctype html><html xmlns:th="http://www.thymeleaf.org" lang="vi"><body>
+<nav th:fragment="nav" class="schedule-nav" aria-label="Nghiệp vụ xếp lịch">
+<a th:href="@{/mvc/schedules}">Phương án lịch</a><a th:href="@{/mvc/constraints}">Ràng buộc</a><a th:href="@{/mvc/constraints/timeframe}">Khung thời gian</a><a th:href="@{/mvc/constraints/clusters}">Phân cụm</a><a th:href="@{/mvc/schedules/unlock-requests}">Yêu cầu mở khóa</a>
+</nav>
+<section th:fragment="warnings(items, scheduleId)" class="card">
+<h2>Cảnh báo điểm nghẽn</h2>
+<p th:if="${#lists.isEmpty(items)}">Không phát hiện thiếu hụt tĩnh. Các ràng buộc vẫn được kiểm tra khi sinh lịch.</p>
+<div class="table-scroll" th:unless="${#lists.isEmpty(items)}"><table><thead><tr><th>Mức độ</th><th>Môn thi / Phạm vi</th><th>Cảnh báo</th><th>Đề xuất</th><th>Vị trí</th></tr></thead><tbody>
+<tr th:each="item : ${items}"><td th:text="${item.severity}"></td><td><strong th:text="${item.subjectCode}"></strong> <span th:text="${item.subjectName}"></span><br><small th:text="${item.slotLabel}"></small></td>
+<td><span th:text="${item.message}"></span></td><td th:text="${item.recommendation}"></td>
+<td th:with="focus=${scheduleFocus.decode(item.targetRoute)}">
+<a th:if="${focus != null}" th:href="@{/mvc/schedules/{id}/matrix(id=${focus.scheduleId()},date=${focus.date()},slot=${focus.slot()},focusRoom=${focus.roomId()})}">Mở vị trí trên ma trận</a>
+<a th:if="${focus == null && scheduleId != null && item.examDate != null && item.slot != null}" th:href="@{/mvc/schedules/{id}/matrix(id=${scheduleId},date=${item.examDate},slot=${item.slot},subject=${item.subjectCode})}">Mở ca trên ma trận</a>
+<a th:if="${item.targetRoute != null && #strings.startsWith(item.targetRoute, '/dashboard/rooms')}" th:href="@{/mvc/catalog/rooms}">Phòng thi</a>
+<a th:if="${item.targetRoute != null && #strings.startsWith(item.targetRoute, '/dashboard/lecturers')}" th:href="@{/mvc/catalog/lecturers}">Giảng viên</a>
+<a th:if="${item.targetRoute != null && #strings.startsWith(item.targetRoute, '/dashboard/course-sections')}" th:href="@{/mvc/course-sections}">Lớp học phần và phân công</a>
+<a th:if="${item.targetRoute != null && #strings.startsWith(item.targetRoute, '/dashboard/subjects')}" th:href="@{/mvc/catalog/subjects}">Môn học</a>
+</td></tr></tbody></table></div>
+</section></body></html>

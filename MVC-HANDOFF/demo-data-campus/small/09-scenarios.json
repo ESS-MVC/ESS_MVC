@@ -1,0 +1,37 @@
+{
+  "subject": "QXMH003",
+  "section": "QXMH003-L1",
+  "department": 98100,
+  "direct_teacher": "QXGV001",
+  "wrong_teacher": "QXGV002",
+  "tests": [
+    {
+      "name": "thiếu phòng",
+      "action": "Preflight chọn môn thực hành trên, chỉ chọn các phòng STANDARD; yêu cầu phát hiện thiếu phòng phù hợp."
+    },
+    {
+      "name": "thiếu giám thị",
+      "action": "Trong schema thử mới, giữ đúng một giảng viên hoạt động thuộc bộ môn của môn thực hành; preflight không được coi đủ hai người."
+    },
+    {
+      "name": "trùng lịch",
+      "action": "Dùng hai ca của bản nháp hợp lệ; kéo ca thứ nhất vào phòng/giờ của ca thứ hai, kiểm tra 409 và SQL không đổi."
+    },
+    {
+      "name": "thiếu phân công",
+      "action": "Dùng SCENARIO-missing-direct.xlsx thay cho workbook hợp lệ trên dữ liệu mới, không trộn hai file. Preflight từ chối thiếu GV trực tiếp."
+    },
+    {
+      "name": "sai bộ môn",
+      "action": "Dùng SCENARIO-wrong-department.xlsx thay cho workbook hợp lệ trên dữ liệu mới; preflight hoặc Solver phải từ chối, không báo thành công với ca sai HC."
+    },
+    {
+      "name": "vượt sức chứa",
+      "action": "Chọn một môn tự luận có roster lớn và chỉ một phòng nhỏ hơn roster; cùng một môn tự luận phải cùng ca; preflight hoặc Solver phải từ chối."
+    },
+    {
+      "name": "tài nguyên liên khoa",
+      "action": "Khóa phòng/giảng viên trong một khoảng thời gian vì đơn vị khác dùng chung; kiểm tra không bố trí/chuyển ca vào thời gian đó. Fixture chính có hai khóa loại này."
+    }
+  ]
+}

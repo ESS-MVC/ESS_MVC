@@ -1,0 +1,30 @@
+<!doctype html><html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Khóa thời gian thi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header><main class="container catalog">
+<h1>Khóa thời gian thi</h1>
+<p class="muted">Mỗi khóa là một khoảng thời gian thực tế [bắt đầu, kết thúc). Khoảng đệm thuộc thời gian chiếm dụng ca. Không đổi hoặc xóa lịch đã công bố. Các khóa chồng nhau được giữ độc lập.</p>
+<p class="notice" th:if="${notice}" th:text="${notice}"></p><p class="alert" role="alert" th:if="${problem}" th:text="${problem}"></p>
+<form th:if="${canEdit}" class="card catalog-form" method="post" th:action="@{/mvc/time-blocks}">
+<h2>Tạo khoảng khóa</h2><div class="catalog-grid">
+<label>Phạm vi khóa <select name="scope" id="block-scope" required>
+<option th:each="o : ${scopeOptions}" th:value="${o.value()}" th:text="${o.label()}"></option>
+</select></label>
+<label>Loại khoảng <select name="mode" id="block-mode"><option value="DAY">Cả ngày</option><option value="MORNING">Buổi sáng</option><option value="AFTERNOON">Buổi chiều</option><option value="SLOT">Theo ca</option><option value="CUSTOM">Tùy chỉnh</option></select></label>
+<label>Ngày (cả ngày/buổi/ca) <input type="date" name="date"></label>
+<label>Ca đã bật <select name="slot"><option value="">Không chọn</option>
+<option th:each="s:${slots}" th:value="${s.slotNumber}" th:text="|Ca ${s.slotNumber} · ${s.label} · ${s.startTime} (${s.durationMinutes} phút + ${s.bufferMinutes} phút đệm)|"></option></select></label>
+<label>Giờ bắt đầu tùy chỉnh <input type="datetime-local" name="from"></label>
+<label>Giờ kết thúc tùy chỉnh <input type="datetime-local" name="to"></label>
+<label>Lý do khóa <input type="text" name="reason" maxlength="255" required></label>
+</div><p class="muted">Buổi sáng dùng ca bắt đầu trước 12:00; buổi chiều dùng ca bắt đầu từ 12:00. Khóa buổi phủ từ đầu ca sớm nhất tới hết ca cuối cùng và khoảng đệm.</p>
+
+<button class="primary" type="submit">Tạo khóa thời gian</button></form>
+<h2>Lịch sử khóa và mở khóa</h2><div class="card catalog-table"><table><thead><tr><th>ID</th><th>Phạm vi</th><th>Bắt đầu</th><th>Kết thúc</th><th>Lý do</th><th>Người tạo / giờ tạo</th><th>Trạng thái</th><th th:if="${canEdit}">Thao tác</th></tr></thead>
+<tbody><tr th:each="display : ${displayRows}" th:with="b=${display.block()}"><td th:text="${b.id}"></td><td th:text="${display.scopeLabel()}"></td>
+<td th:text="${b.startsAt}"></td><td th:text="${b.endsAt}"></td><td th:text="${b.reason}"></td><td th:text="|#${b.createdByUserId} / ${b.createdAt}|"></td>
+<td th:text="${b.active ? 'Đang khóa' : ('Đã mở bởi #' + b.clearedByUserId + ' / ' + b.clearedAt)}"></td>
+<td th:if="${canEdit}"><form th:if="${b.active}" th:action="@{/mvc/time-blocks/{id}/clear(id=${b.id})}" method="post"><label>Lý do mở <input name="reason" maxlength="255" required></label><button class="secondary" type="submit">Mở khóa này</button></form></td></tr>
+<tr th:if="${rows.empty}"><td th:colspan="${canEdit ? 8 : 7}">Chưa có khoảng khóa.</td></tr></tbody></table></div>
+<nav class="catalog-pages"><a th:if="${rows.number > 0}" th:href="@{/mvc/time-blocks(page=${rows.number - 1})}">Trước</a><span th:text="|Trang ${rows.number + 1} · ${rows.totalElements} khóa|"></span><a th:if="${rows.number + 1 < rows.totalPages}" th:href="@{/mvc/time-blocks(page=${rows.number + 1})}">Sau</a></nav>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

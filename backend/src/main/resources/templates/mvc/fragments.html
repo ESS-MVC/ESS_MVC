@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
+<header th:fragment="header" class="top"><a th:href="@{/mvc/dashboard}" class="brand">ESS <small>MVC</small></a>
+<nav aria-label="Điều hướng chính"><a th:href="@{/mvc/dashboard}">Tổng quan</a>
+<details class="site-menu" th:if="${mvcNavigation != null and !mvcNavigation.isEmpty()}"><summary>Chức năng</summary>
+<aside class="site-sidebar" aria-label="Menu theo vai trò"><section th:each="group : ${mvcNavigation}"><h2 th:text="${group.title()}"></h2>
+<a th:each="item : ${group.links()}" th:href="@{${item.path()}}" th:text="${item.title()}"></a></section></aside></details><form th:action="@{/mvc/logout}" method="post"><button type="submit" class="secondary">Đăng xuất</button></form></nav></header>
+<footer th:fragment="footer"><span>ESS MVC · Môi trường local độc lập</span></footer>
+</body></html>

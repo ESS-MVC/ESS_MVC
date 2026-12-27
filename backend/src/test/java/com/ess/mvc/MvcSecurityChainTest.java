@@ -1,0 +1,87 @@
+package com.ess.mvc;
+
+import com.ess.config.MaintenanceModeFilter;
+import com.ess.config.RateLimitingFilter;
+import com.ess.modules.auth.dto.TokenDTO;
+import com.ess.modules.auth.service.AuthService;
+import com.ess.modules.auth.service.AuthSessionService;
+import com.ess.modules.auth.service.UserService;
+import java.util.Optional;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.*;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import com.ess.mvc.people.AccountManagementMvcController;
+import com.ess.modules.lecturer.service.FacultyService;
+import com.ess.modules.auth.dto.UserStatisticsDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringJUnitConfig(MvcSecurityChainTest.Config.class)
+@WebAppConfiguration
+class MvcSecurityChainTest {
+    @Configuration @EnableWebMvc @EnableWebSecurity @EnableMethodSecurity
+    @Import({MvcSecurityConfig.class, MvcAuthController.class, AccountManagementMvcController.class})
+    static class Config {
+        @Bean AuthService authService(){return mock(AuthService.class);}
+        @Bean AuthSessionService authSessionService(){return mock(AuthSessionService.class);}
+        @Bean UserService userService(){return mock(UserService.class);}
+        @Bean FacultyService facultyService(){return mock(FacultyService.class);}
+        @Bean MaintenanceModeFilter maintenance(){return new MaintenanceModeFilter();}
+        @Bean RateLimitingFilter rateLimiter(){return new RateLimitingFilter();}
+    }
+    @Autowired WebApplicationContext context;
+    @Autowired AuthSessionService sessions;
+    @Autowired AuthService auth;
+    @Autowired UserService users;
+    MockMvc mvc;
+    @BeforeEach void setup(){
+        mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        reset(sessions,auth);
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("GV001","ROLE_TEACHER")));
+    }
+    MockHttpSession authenticated(){
+        var s=new MockHttpSession(context.getServletContext());
+        s.setAttribute(MvcSessionAuthenticationFilter.TOKEN_ATTRIBUTE,TokenDTO.builder().accessToken("access").refreshToken("refresh").build());
+        return s;
+    }
+    @Test void reconstructedPrincipalDoesNotRotateSessionOnEachRequest() throws Exception {
+        var s=authenticated(); String original=s.getId();
+        mvc.perform(get("/mvc/dashboard").session(s)).andExpect(status().isOk());
+        assertEquals(original,s.getId());
+        mvc.perform(get("/mvc/dashboard").session(s)).andExpect(status().isOk());
+        assertEquals(original,s.getId());
+    }
+    @Test void officerCanReadUsersButCannotCreateThem() throws Exception {
+        var s=authenticated();
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("khaothi","ROLE_EXAM_OFFICER")));
+        when(users.getAllUsers(nullable(String.class),nullable(String.class),any(Pageable.class))).thenReturn(Page.empty());
+        when(users.getUserStatistics()).thenReturn(UserStatisticsDTO.builder().build());
+        mvc.perform(get("/mvc/users").session(s)).andExpect(status().isOk()).andExpect(view().name("mvc/people/users"));
+        mvc.perform(get("/mvc/users/new").session(s)).andExpect(status().isForbidden());
+    }
+    @Test void missingCsrfReturns403WithoutLoggingOut() throws Exception {
+        var s=authenticated();
+        mvc.perform(post("/mvc/logout").session(s)).andExpect(status().isForbidden());
+        assertFalse(s.isInvalid()); verify(auth,never()).logout(anyString(),anyString());
+    }
+    @Test void logoutWithCsrfRevokesDurableSession() throws Exception {
+        var s=authenticated();
+        mvc.perform(post("/mvc/logout").session(s).with(csrf())).andExpect(status().is3xxRedirection());
+        assertTrue(s.isInvalid()); verify(auth).logout("Bearer access","refresh");
+    }
+}

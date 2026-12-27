@@ -1,0 +1,6 @@
+<!doctype html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chi tiết điểm SC | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/schedule/schedule.css}"></head><body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container schedule-area"><nav th:replace="~{mvc/schedule/ui :: nav}"></nav>
+<section class="hero"><h1 th:text="|Chi tiết điểm SC phương án #${scheduleId}|"></h1><p><a th:href="@{/mvc/schedules/{id}/matrix(id=${scheduleId})}">Quay lại ma trận lịch thi</a></p></section>
+<div th:replace="~{mvc/schedule/soft-report-fragment :: report(${soft})}"></div>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

@@ -1,0 +1,5 @@
+﻿scope,target,start,end,reason
+SYSTEM,,2033-01-03 00:00:00,2033-01-03 23:59:59,Mô phỏng khóa cả ngày
+FACULTY,1,2033-01-04 07:30:00,2033-01-04 09:20:00,Mô phỏng khoa CNTT khóa ca 1
+ROOM,884000,2033-01-10 13:00:00,2033-01-10 17:30:00,Mô phỏng phòng dùng chung với khoa khác
+LECTURER,883000,2033-01-10 09:00:00,2033-01-10 11:00:00,Mô phỏng giảng viên làm nhiệm vụ liên khoa

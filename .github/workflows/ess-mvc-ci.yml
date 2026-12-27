@@ -1,0 +1,111 @@
+name: ESS MVC build and regression
+on:
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guard-regression:
+    name: ESS MVC guard selftest (synthetic fixture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Selftest trusted guard on ephemeral synthetic git repo
+        run: |
+          set -euo pipefail
+          mkdir -p mvc-runtime
+          PYTHONDONTWRITEBYTECODE=1 python3 .github/ess-guard/selftest_guard.py
+  build-regression:
+    name: ESS MVC compile/package and unit regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MAVEN_OPTS: "-Xmx1024m"
+      ESS_MVC_DB_PASSWORD: "ci-ephemeral-not-for-reuse"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Generate job-only JWT key (no repository credentials)
+        run: |
+          key="$(openssl rand -base64 48)"
+          echo "::add-mask::$key"
+          echo "ESS_MVC_JWT_SECRET=$key" >> "$GITHUB_ENV"
+      - name: Maven compile/package
+        working-directory: backend
+        run: mvn -B --no-transfer-progress -DskipTests package
+      - name: Discover and run local unit/controller tests
+        run: |
+          set -euo pipefail
+          selection="$(python3 .github/ess-guard/select_unit_tests.py)"
+          printf '%s\n' "$selection" > backend/target/ci-expected-tests.txt
+          cd backend
+          mvn -B --no-transfer-progress "-Dtest=$selection" test
+      - name: Verify Surefire execution
+        run: python3 .github/ess-guard/check_test_receipts.py backend/target/surefire-reports backend/target/ci-expected-tests.txt
+      # The selected tests avoid real DB/hardware/opt-in fixtures. Member PRs must
+      # additionally provide interactive MVC / isolated SQL evidence in checklist.
+  migration-regression:
+    name: ESS MVC migration (${{ matrix.scenario }})
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        scenario: [fresh, upgrade-v31]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: mariadb:10.4.32
+        env:
+          MYSQL_DATABASE: ess_mvc_test
+          MYSQL_USER: ess_mvc
+          MYSQL_PASSWORD: ci-ephemeral-not-for-reuse
+          MYSQL_ROOT_PASSWORD: ci-root-ephemeral-not-for-reuse
+        ports:
+          - 33382:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      ESS_MVC_DB_PASSWORD: "ci-ephemeral-not-for-reuse"
+      MAVEN_OPTS: "-Xmx1024m"
+      MYSQL_PATH: /usr/bin/mysql
+      MYSQLDUMP_PATH: /usr/bin/mysqldump
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Generate job-only JWT key (no repository credentials)
+        run: |
+          key="$(openssl rand -base64 48)"
+          echo "::add-mask::$key"
+          echo "ESS_MVC_JWT_SECRET=$key" >> "$GITHUB_ENV"
+      - name: Apply Flyway to disposable isolated service and assert schema counts
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          mvn -B --no-transfer-progress dependency:build-classpath -Dmdep.outputFile=target/ci-dependencies.txt
+          java --class-path "$(cat target/ci-dependencies.txt)" ../.github/ess-guard/FlywayCiCheck.java "$SCENARIO"
+      - name: Actual Spring context and migration contract
+        working-directory: backend
+        run: |
+          selection=EssBackendApplicationTests,FlywayMigrationIntegrationTest,PendingWithdrawMigrationTest,OpenApiIntegrationTest,MvcIsolationGuardTest
+          printf '%s\n' "$selection" > target/ci-expected-tests.txt
+          mvn -B --no-transfer-progress "-Dtest=$selection" test
+      - name: Verify Surefire execution
+        run: python3 .github/ess-guard/check_test_receipts.py backend/target/surefire-reports backend/target/ci-expected-tests.txt

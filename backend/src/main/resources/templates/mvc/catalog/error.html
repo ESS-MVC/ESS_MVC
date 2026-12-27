@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Không thể thực hiện | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Không thể thực hiện</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p><a th:href="@{/mvc/dashboard}">← Quay về tổng quan</a></p>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

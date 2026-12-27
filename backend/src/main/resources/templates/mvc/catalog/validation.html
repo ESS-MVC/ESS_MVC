@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiểm tra dữ liệu | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header><main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Kiểm tra cấu trúc và toàn vẹn dữ liệu đầu vào</h1>
+<p th:class="${report.valid ? 'notice' : 'alert'}" th:text="${scanMessage}" role="status"></p>
+<p class="muted">Kết quả này chỉ kiểm tra dữ liệu hiện có, không bảo đảm tồn tại lịch thi đáp ứng tất cả Hard Constraints. Kiểm tra khả năng sinh lịch riêng theo kỳ thi và phạm vi đã chọn.</p>
+<div class="card">
+<p th:text="|Đã kiểm tra ${report.totalRecordsScanned} bản ghi · ${report.totalErrors} lỗi · ${report.scanDurationMs} ms|"></p>
+<p th:text="|Thời điểm kiểm tra: ${report.scannedAt}|"></p>
+<form th:if="${canEdit}" method="post" th:action="@{/mvc/catalog/validation}"><button type="submit" class="secondary">Quét lại dữ liệu</button></form>
+<div class="catalog-actions"><a th:if="${canEdit}" th:href="@{/mvc/schedules/generate}">Kiểm tra khả năng sinh lịch (Preflight)</a>
+<span th:unless="${canEdit}">Cán bộ khảo thí thực hiện Preflight trước khi sinh lịch.</span></div>
+</div>
+<div class="card catalog-table"><table><thead><tr><th>Nhóm dữ liệu</th><th>Lỗi</th></tr></thead>
+<tbody><tr th:each="entry:${report.errorsByEntity}"><td th:text="${entry.key}"></td><td th:text="${entry.value}"></td></tr></tbody></table></div>
+<div class="card catalog-table" th:unless="${#lists.isEmpty(report.errors)}">
+<table><thead><tr><th>Dòng kiểm tra</th><th>Nhóm</th><th>Trường</th><th>Lý do</th></tr></thead>
+<tbody><tr th:each="err:${report.errors}"><td th:text="${err.row}"></td><td th:text="${err.entity}"></td><td th:text="${err.field}"></td>
+<td th:text="${err.reason}"></td></tr></tbody></table></div>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

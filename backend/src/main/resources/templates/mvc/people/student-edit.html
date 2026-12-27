@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chỉnh sửa đăng ký | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card people-form">
+<a th:href="@{/mvc/students}">← Danh sách sinh viên</a><h1>Chỉnh sửa thông tin dự thi</h1>
+<dl class="people-details">
+<dt>MSSV</dt><dd th:text="${row.mssv}"></dd><dt>Học phần</dt><dd th:text="|${row.subjectCode ?: '—'} · ${row.subjectName ?: '—'}|"></dd>
+<dt>Học kỳ</dt><dd th:text="${row.semesterId ?: '—'}"></dd><dt>SBD / ghế</dt><dd th:text="|${row.sbd ?: '—'} / ${row.seatNumber > 0 ? row.seatNumber : '—'}|"></dd></dl>
+<div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="post" th:action="@{/mvc/students/{mssv}/entries/{source}/{id}/edit(mssv=${row.mssv},source=${row.source},id=${row.id})}" th:object="${editForm}">
+<label for="fullName">Họ và tên</label><input id="fullName" th:field="*{fullName}" maxlength="150" required>
+<label for="classGroup">Lớp</label><input id="classGroup" th:field="*{classGroup}" maxlength="50">
+<label for="major">Ngành</label><input id="major" th:field="*{major}" maxlength="100">
+<label for="enrollmentType">Phân loại</label><select id="enrollmentType" th:field="*{enrollmentType}">
+<option value="">Không đổi</option><option value="REGULAR">Học lần đầu</option><option value="RETAKE">Học lại</option>
+<option value="ADVANCED">Học vượt</option><option value="COMPOSITE">Học ghép</option></select>
+<label for="note">Ghi chú</label><input id="note" th:field="*{note}" maxlength="255">
+<button class="primary" type="submit">Lưu</button></form></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

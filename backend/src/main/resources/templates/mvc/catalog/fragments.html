@@ -1,0 +1,14 @@
+<!doctype html><html xmlns:th="http://www.thymeleaf.org" lang="vi"><body>
+<nav th:fragment="nav" class="catalog-nav" aria-label="Danh mục ESS">
+<a th:href="@{/mvc/catalog/faculties}">Khoa</a>
+<a th:if="${staff}" th:href="@{/mvc/catalog/subjects}">Môn học</a>
+<a th:if="${staff}" th:href="@{/mvc/catalog/rooms}">Phòng thi</a>
+<a th:if="${staff}" th:href="@{/mvc/catalog/lecturers}">Giảng viên</a>
+<a th:if="${staff}" th:href="@{/mvc/catalog/validation}">Kiểm tra dữ liệu</a>
+<a th:if="${teacher}" th:href="@{/mvc/catalog/lecturers/my-busy-times}">Ca bận của tôi</a>
+</nav>
+<div th:fragment="messages" aria-live="polite">
+<p class="notice" th:if="${notice}" th:text="${notice}"></p>
+<p class="alert" role="alert" th:if="${problem}" th:text="${problem}"></p>
+<ul class="alert" th:if="${rowErrors}"><li th:each="rowError : ${rowErrors}" th:text="${rowError}"></li></ul>
+</div></body></html>

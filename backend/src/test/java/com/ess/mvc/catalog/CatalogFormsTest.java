@@ -1,0 +1,86 @@
+package com.ess.mvc.catalog;
+
+import com.ess.common.exception.BusinessException;
+import com.ess.common.enums.RoomType;
+import java.util.List;
+import com.ess.modules.lecturer.service.LecturerExcelImportService;
+import com.ess.modules.student.dto.SubjectDTO;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CatalogFormsTest {
+    @Test
+    void campusRoomCreationUsesExactlyThreeTypesAndLegacyRemainsEditable() {
+        assertEquals(List.of(RoomType.LAB, RoomType.STANDARD, RoomType.COMPUTER_ROOM),
+                RoomCatalogController.formTypes(false));
+        assertTrue(RoomCatalogController.formTypes(true).containsAll(List.of(RoomType.values())));
+    }
+
+    @Test
+    void campusSubjectRequiresLabForPracticalAndOralAndKeepsLegacyEditOptions() {
+        for (String format : List.of("COMPUTER_PRACTICE", "ORAL")) {
+            assertTrue(SubjectCatalogController.validNewRoomRequirement(format, "LAB"));
+            assertFalse(SubjectCatalogController.validNewRoomRequirement(format, "COMPUTER_ROOM"));
+            assertFalse(SubjectCatalogController.validNewRoomRequirement(format, "NONE"));
+        }
+        for (String alias : List.of("oral", " oral ", "Vấn đáp", "computer_practice", "Thực hành máy tính")) {
+            assertTrue(SubjectCatalogController.validNewRoomRequirement(alias, "LAB"));
+            assertFalse(SubjectCatalogController.validNewRoomRequirement(alias, "COMPUTER_ROOM"));
+            assertFalse(SubjectCatalogController.validNewRoomRequirement(alias, "NONE"));
+        }
+        assertFalse(SubjectCatalogController.validNewRoomRequirement("unknown", "LAB"));
+        assertFalse(SubjectCatalogController.validNewRoomRequirement(null, "LAB"));
+        assertFalse(SubjectCatalogController.validNewRoomRequirement("THEORY", "NONE"));
+        assertTrue(SubjectCatalogController.validNewRoomRequirement("MULTIPLE_CHOICE", "NONE"));
+        assertTrue(SubjectCatalogController.validNewRoomRequirement("ESSAY", "NONE"));
+        assertFalse(SubjectCatalogController.validNewRoomRequirement("ESSAY", "DRAWING"));
+        assertFalse(SubjectCatalogController.validNewRoomRequirement("ESSAY", null));
+        assertEquals(List.of("NONE", "LAB", "COMPUTER_ROOM"), SubjectCatalogController.formRoomRequirements(false));
+        assertTrue(SubjectCatalogController.formRoomRequirements(true).containsAll(List.of("DRAWING", "SPECIAL_ROOM")));
+    }
+
+    @Test
+    void departmentInputRetainsFullBigintPrecision() {
+        assertEquals(9_007_199_254_740_993L, CatalogUi.optionalId("9007199254740993"));
+        assertEquals(Long.MAX_VALUE, CatalogUi.optionalId(Long.toString(Long.MAX_VALUE)));
+        assertNull(CatalogUi.optionalId(" "));
+        assertThrows(BusinessException.class, () -> CatalogUi.optionalId("0"));
+        assertThrows(BusinessException.class, () -> CatalogUi.optionalId("-15"));
+        assertThrows(BusinessException.class, () -> CatalogUi.optionalId("12.5"));
+        assertThrows(BusinessException.class, () -> CatalogUi.optionalId("9223372036854775808"));
+    }
+
+    @Test
+    void subjectDepartmentKeepSetAndClearAreDistinct() {
+        SubjectDTO dto = new SubjectDTO();
+        SubjectCatalogController.applyDepartment(dto, false, "KEEP", "123");
+        assertFalse(dto.isResponsibleDepartmentIdSupplied());
+        SubjectCatalogController.applyDepartment(dto, false, "SET", "9007199254740993");
+        assertTrue(dto.isResponsibleDepartmentIdSupplied());
+        assertEquals(9_007_199_254_740_993L, dto.getResponsibleDepartmentId());
+        SubjectCatalogController.applyDepartment(dto, false, "CLEAR", null);
+        assertTrue(dto.isResponsibleDepartmentIdSupplied());
+        assertNull(dto.getResponsibleDepartmentId());
+        assertThrows(BusinessException.class, () -> SubjectCatalogController.applyDepartment(
+                new SubjectDTO(), false, "SET", ""));
+    }
+
+    @Test
+    void lecturerTemplateUsesExistingHeadersAndTextDepartmentCell() throws Exception {
+        try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(LecturerCatalogController.extendedTemplate()))) {
+            var sheet = workbook.getSheetAt(0);
+            var header = sheet.getRow(0);
+            int index = LecturerExcelImportService.REQUIRED_HEADERS.size();
+            for (int i = 0; i < index; i++) {
+                assertEquals(LecturerExcelImportService.REQUIRED_HEADERS.get(i), header.getCell(i).getStringCellValue());
+            }
+            assertEquals(LecturerExcelImportService.COL_DEPARTMENT_ID, header.getCell(index).getStringCellValue());
+            assertEquals(CellType.STRING, sheet.getRow(1).getCell(index).getCellType());
+        }
+    }
+}

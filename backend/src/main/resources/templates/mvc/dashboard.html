@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tổng quan | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header><main class="container">
+<div class="hero"><p class="eyebrow">HỆ THỐNG XẾP LỊCH THI</p><h1>Xin chào, <span th:text="${username}"></span></h1><p>Vai trò: <strong th:text="${admin ? 'Quản trị viên' : (staff ? 'Cán bộ khảo thí' : (teacher ? 'Giảng viên' : 'Sinh viên'))}"></strong></p></div>
+<section class="metrics" th:if="${staff}"><div><strong th:text="${userStats.totalUsers}"></strong><span>Tài khoản</span></div><div><strong th:text="${userStats.teacherCount}"></strong><span>Giảng viên</span></div><div><strong th:text="${userStats.studentCount}"></strong><span>Sinh viên</span></div><div><strong th:text="${userStats.lockedCount}"></strong><span>Tài khoản bị khóa</span></div></section>
+<h2>Chức năng</h2>
+<div class="menu-grid">
+<a class="card menu-card" th:href="@{/mvc/account/password}"><strong>Tài khoản cá nhân</strong><span>Đổi mật khẩu an toàn</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/users}"><strong>Quản lý tài khoản</strong><span>Danh sách, tìm kiếm, phân quyền</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/catalog/faculties}"><strong>Danh mục khoa</strong><span>Thông tin khoa và bộ môn</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/catalog/subjects}"><strong>Môn học</strong><span>Hình thức thi, yêu cầu phòng, HC-07</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/catalog/rooms}"><strong>Phòng thi</strong><span>Sức chứa, loại phòng và Excel</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/catalog/lecturers}"><strong>Giảng viên</strong><span>Định mức coi thi và lịch bận</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/students}"><strong>Sinh viên và đăng ký học phần</strong><span>Danh sách, nhập Excel và trường hợp đặc biệt</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/course-sections}"><strong>Lớp học phần</strong><span>Phân công giảng dạy và danh sách SV theo kỳ</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/time-blocks}"><strong>Khóa thời gian thi</strong><span>Khoảng giờ hệ thống/khoa/phòng/giảng viên</span></a>
+<a class="card menu-card" th:if="${roles.contains('ROLE_EXAM_OFFICER')}" th:href="@{/mvc/co-invigilation/review}"><strong>Duyệt đồng coi thi</strong><span>Đề xuất cho ca nháp</span></a>
+<a class="card menu-card" th:if="${teacher}" th:href="@{/mvc/co-invigilation/mine}"><strong>Đồng coi thi</strong><span>Đề xuất và xác nhận giám thị thứ hai</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/constraints}"><strong>Ràng buộc và thời gian</strong><span>9 HC bắt buộc, SC và khung thi</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/schedules}"><strong>Lịch thi</strong><span>Solver, ma trận, xếp chỗ và công bố</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/withdrawals}"><strong>Điều động giám thị</strong><span>Xét duyệt yêu cầu thay thế</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/reports}"><strong>Báo cáo</strong><span>Thống kê, tải Excel/PDF</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/audit-logs}"><strong>Nhật ký hệ thống</strong><span>Tra cứu và xuất nhật ký thao tác</span></a>
+<a class="card menu-card" th:if="${admin}" th:href="@{/mvc/admin/backups}"><strong>Sao lưu và khôi phục</strong><span>Backup/Restore, trạng thái bảo trì</span></a>
+<a class="card menu-card" th:if="${teacher}" th:href="@{/mvc/teacher}"><strong>Lịch coi thi</strong><span>Tra cứu, xuất lịch và gửi yêu cầu</span></a>
+<a class="card menu-card" th:if="${teacher}" th:href="@{/mvc/catalog/lecturers/my-busy-times}"><strong>Lịch bận cá nhân</strong><span>Đăng ký và quản lý thời gian bận</span></a>
+<a class="card menu-card" th:if="${student}" th:href="@{/mvc/student}"><strong>Lịch thi của tôi</strong><span>Tra cứu lịch thi, phòng và số báo danh</span></a>
+<a class="card menu-card" th:if="${student}" th:href="@{/mvc/student/profile}"><strong>Hồ sơ sinh viên</strong><span>Thông tin cá nhân</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/student/lookup}"><strong>Tra cứu lịch sinh viên</strong><span>Tìm theo mã sinh viên</span></a>
+</div></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

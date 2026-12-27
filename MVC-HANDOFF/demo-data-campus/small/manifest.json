@@ -1,0 +1,40 @@
+{
+  "tier": "small",
+  "seed": 20261227,
+  "term": "2032-2033_HK1",
+  "start": "2033-01-03",
+  "end": "2033-01-10",
+  "counts": {
+    "students": 48,
+    "teachers": 12,
+    "subjects": 8,
+    "rooms": 8,
+    "sections": 12,
+    "registrations": 66,
+    "retake": 2,
+    "witness_sessions": 10,
+    "max_witness_duty": 4,
+    "formats": {
+      "MULTIPLE_CHOICE": 2,
+      "ESSAY": 2,
+      "COMPUTER_PRACTICE": 2,
+      "ORAL": 2
+    }
+  },
+  "witness": "CONSTRUCTIVE_OFFLINE_CHECK_ONLY_NOT_SOLVER",
+  "files": {
+    "01-mon-hoc.xlsx": "6ab782443feb2d48488454efb02e5d5113f16de192d52f102c6c2fa5abc8bd84",
+    "02-giang-vien.xlsx": "d6cd6fbb486e4c6956b5ce7ecb12fb48b8c33e2e65020da926cb8288082abca1",
+    "03-phong-thi.xlsx": "e3314bddf5e96ba9f8065da9447dd91ea4556b6e3065769a5706c914bd422a2c",
+    "04-dang-ky-hoc-phan.xlsx": "c47b1e73d323063abaf7104339ee7c3b904f71f4e48058d05c9f2a9568b34a04",
+    "05-lop-phan-cong.xlsx": "e2c3ad865fe4c6e509b5871afe96654673d05b16ddec0fdc84926e7ce0373378",
+    "06-lich-ban.csv": "05a383d746ba94823174098277b3876247dd7f6aa29a7e1b621d3d8d9910ca7f",
+    "07-khoa-thoi-gian.csv": "b5cae688f1bf8ca09bfa3884104094d436984d83bbbc3abe069118ce3a449bf7",
+    "08-hoc-lai-thi-lai.csv": "4b6e62cf903bb2d1457f43f676319f61294e0be197cb1fb6cd700b4ae3a28e0e",
+    "09-scenarios.json": "69e8f8f003aba0251b5335de06f196d589f7fefee750a3cdadd54ffc3a0ec270",
+    "fixture.json": "91761a2ee627bd57e64b1bea043490e6bf24d628abfc064a9152a68d37e68b9d",
+    "INVALID-duplicate-teaching.xlsx": "73118d2e2bfa1b92472ea2c9ea0c5024db6ca15379f641dfac14b41084aad7b4",
+    "SCENARIO-missing-direct.xlsx": "dbe6ba9d248109e9e91c1b534eea02a714825f9d3107780e55e14027bb123002",
+    "SCENARIO-wrong-department.xlsx": "5616be6802692d649455f6dc5c936b504f9464d4616501d23aebd463f855ed78"
+  }
+}

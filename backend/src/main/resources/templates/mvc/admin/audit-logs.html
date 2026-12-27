@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhật ký thao tác | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/admin.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container admin-page">
+  <div class="hero"><p class="eyebrow">THEO DÕI THAO TÁC</p><h1>Nhật ký thao tác</h1>
+    <p>Tra cứu thay đổi và xuất dữ liệu theo bộ lọc đang nhập.</p></div>
+
+  <section class="card" aria-labelledby="filter-title">
+    <h2 id="filter-title">Bộ lọc nhật ký</h2>
+    <form method="get" th:action="@{/mvc/audit-logs}" th:object="${query}">
+      <p class="alert" role="alert" th:if="${#fields.hasAnyErrors()}">Có tham số không hợp lệ. Vui lòng kiểm tra lại bộ lọc.</p>
+      <div class="admin-filter-grid">
+        <div><label for="userId">ID tài khoản</label><input id="userId" type="number" min="1" th:field="*{userId}">
+          <small class="field-error" th:errors="*{userId}"></small></div>
+        <div><label for="action">Hành động</label>
+          <select id="action" th:field="*{action}">
+            <option value="">Tất cả hành động</option>
+            <option th:each="opt : ${actions}" th:value="${opt.value()}" th:text="${opt.label()}"></option>
+          </select>
+          <small class="field-error" th:errors="*{action}"></small></div>
+        <div><label for="keyword">Từ khóa</label><input id="keyword" maxlength="200" th:field="*{keyword}">
+          <small class="field-error" th:errors="*{keyword}"></small></div>
+        <div><label for="fromDate">Từ thời điểm</label><input id="fromDate" type="datetime-local" th:field="*{fromDate}">
+          <small class="field-error" th:errors="*{fromDate}"></small></div>
+        <div><label for="toDate">Đến thời điểm</label><input id="toDate" type="datetime-local" th:field="*{toDate}">
+          <small class="field-error" th:errors="*{toDate}"></small></div>
+        <div><label for="audit-size">Số bản ghi mỗi trang</label><select id="audit-size" name="size">
+          <option th:if="${selectedSize != 8 and selectedSize != 20 and selectedSize != 50 and selectedSize != 100}" th:value="${selectedSize}" th:text="${selectedSize}" selected></option>
+          <option value="8" th:selected="${selectedSize == 8}">8</option>
+          <option value="20" th:selected="${selectedSize == 20}">20</option>
+          <option value="50" th:selected="${selectedSize == 50}">50</option>
+          <option value="100" th:selected="${selectedSize == 100}">100</option>
+        </select></div>
+      </div>
+      <div class="admin-actions">
+        <button id="audit-filter-submit" class="primary" type="submit">Lọc nhật ký</button>
+        <a class="admin-link" th:href="@{/mvc/audit-logs}">Xóa bộ lọc</a>
+        <button class="secondary" type="submit" th:formaction="@{/mvc/audit-logs/export}" name="format" value="xlsx">Xuất Excel</button>
+        <button class="secondary" type="submit" th:formaction="@{/mvc/audit-logs/export}" name="format" value="pdf">Xuất PDF</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" th:if="${results != null}" aria-labelledby="audit-results">
+    <h2 id="audit-results">Kết quả <small class="muted" th:text="|(${results.totalElements})|"></small></h2>
+    <p th:if="${#lists.isEmpty(results.items)}">Không có bản ghi phù hợp.</p>
+    <div class="table-scroll" th:unless="${#lists.isEmpty(results.items)}">
+      <table class="admin-table">
+        <thead><tr><th scope="col">Thời điểm</th><th scope="col">Tài khoản</th><th scope="col">Hành động</th>
+          <th scope="col">Đối tượng</th><th scope="col">Địa chỉ IP</th><th scope="col">Chi tiết thay đổi</th></tr></thead>
+        <tbody><tr th:each="entry : ${results.items}">
+          <td th:text="${entry.createdAt}"></td><td th:text="${entry.userId != null and entry.userId != 0 ? entry.userId : 'Hệ thống'}"></td>
+          <td><span th:text="${actionLabels[entry.action] ?: entry.action}"></span><br><code class="muted" th:text="${entry.action}"></code></td><td th:text="${entry.targetEntity}"></td>
+          <td th:text="${entry.ipAddress ?: '—'}"></td>
+          <td th:with="hasBefore=${entry.beforeStateJson != null and !entry.beforeStateJson.isBlank()},hasAfter=${entry.afterStateJson != null and !entry.afterStateJson.isBlank()}">
+            <details th:if="${hasBefore or hasAfter}"><summary>Xem dữ liệu trước và sau</summary>
+            <div th:if="${hasBefore}"><strong>Trước thao tác</strong><pre th:text="${entry.beforeStateJson}"></pre></div>
+            <div th:if="${hasAfter}"><strong>Sau thao tác</strong><pre th:text="${entry.afterStateJson}"></pre></div>
+          </details>
+          <span th:unless="${hasBefore or hasAfter}">—</span></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <nav class="admin-actions" aria-label="Phân trang nhật ký" th:if="${results.totalPages > 1}">
+      <a th:if="${results.page > 0}"
+        th:href="@{/mvc/audit-logs(userId=${query.userId},action=${query.action},keyword=${query.keyword},fromDate=${query.fromDate},toDate=${query.toDate},page=${results.page - 1},size=${results.size})}">Trang trước</a>
+      <span th:text="|${results.page + 1} / ${results.totalPages}|"></span>
+      <a th:if="${results.page + 1 < results.totalPages}"
+        th:href="@{/mvc/audit-logs(userId=${query.userId},action=${query.action},keyword=${query.keyword},fromDate=${query.fromDate},toDate=${query.toDate},page=${results.page + 1},size=${results.size})}">Trang sau</a>
+    </nav>
+  </section>
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body></html>

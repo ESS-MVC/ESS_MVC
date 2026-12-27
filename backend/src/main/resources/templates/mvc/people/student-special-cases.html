@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sinh viên đặc thù | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card">
+<a th:href="@{/mvc/students}">← Danh sách sinh viên</a><h1>Sinh viên đặc thù</h1><div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="get" th:action="@{/mvc/students/special-cases}" class="people-filters">
+<div><label for="semesterId">Học kỳ</label><input id="semesterId" name="semesterId" th:value="${semesterId}" maxlength="50" required></div>
+<div><label for="type">Phân loại</label><select id="type" name="type"><option value="">Tất cả nhóm đặc thù</option>
+<option value="RETAKE" th:selected="${type != null and type.name() == 'RETAKE'}">Học lại</option>
+<option value="ADVANCED" th:selected="${type != null and type.name() == 'ADVANCED'}">Học vượt</option>
+<option value="COMPOSITE" th:selected="${type != null and type.name() == 'COMPOSITE'}">Học ghép</option>
+<option value="REGULAR" th:selected="${type != null and type.name() == 'REGULAR'}">Học lần đầu</option></select></div>
+<div><label for="size">Dòng / trang</label><input id="size" name="size" type="number" min="1" th:value="${size}"></div>
+<button class="primary" type="submit">Áp dụng</button></form>
+<form method="post" th:if="${officer and semesterId != null and !semesterId.isBlank()}" th:action="@{/mvc/students/detect-flags}">
+<input type="hidden" name="semesterId" th:value="${semesterId}"><button class="secondary" type="submit">Nhận diện cờ tự động cho học kỳ này</button></form>
+<div class="notice" role="status" th:if="${summary != null}">
+<p th:text="${summary.message}"></p><p th:text="|Đã xử lý: ${summary.totalProcessed} · Học lần đầu: ${summary.regularCount} · Học lại: ${summary.retakeCount} · Học vượt: ${summary.advancedCount} · Học ghép: ${summary.compositeCount} · Giữ cờ thủ công: ${summary.manuallyOverriddenCount}|"></p></div>
+<p class="muted" th:if="${specialCases == null}">Chọn học kỳ để xem danh sách.</p>
+<div th:if="${specialCases != null}">
+<div class="people-table"><table><thead><tr><th scope="col">MSSV</th><th scope="col">Họ tên / lớp</th><th scope="col">Học phần</th><th scope="col">Phân loại</th><th scope="col">Ghi chú</th><th th:if="${officer}" scope="col">Điều chỉnh</th></tr></thead>
+<tbody><tr th:each="row : ${specialCases.items}">
+<td th:text="${row.studentCode}"></td><td th:text="|${row.studentName ?: '—'} · ${row.studentClass ?: '—'}|"></td>
+<td th:text="|${row.subjectCode} · ${row.subjectName ?: '—'}|"></td>
+<td><span th:replace="~{mvc/people/enrollment-label :: label(${row.enrollmentType})}"></span>
+<small th:if="${row.isManuallyOverridden == true}"> (thủ công)</small></td><td th:text="${row.flagReason ?: '—'}"></td>
+<td th:if="${officer}">
+<form method="post" th:action="@{/mvc/students/enrollments/{id}/flag(id=${row.id})}">
+<input type="hidden" name="semesterId" th:value="${semesterId}">
+<label th:for="|flag-${row.id}|">Phân loại</label><select name="enrollmentType" th:id="|flag-${row.id}|" required>
+<option value="REGULAR" th:selected="${row.enrollmentType != null and row.enrollmentType.name() == 'REGULAR'}">Học lần đầu</option>
+<option value="RETAKE" th:selected="${row.enrollmentType != null and row.enrollmentType.name() == 'RETAKE'}">Học lại</option>
+<option value="ADVANCED" th:selected="${row.enrollmentType != null and row.enrollmentType.name() == 'ADVANCED'}">Học vượt</option>
+<option value="COMPOSITE" th:selected="${row.enrollmentType != null and row.enrollmentType.name() == 'COMPOSITE'}">Học ghép</option></select>
+<label th:for="|reason-${row.id}|">Lý do</label><input th:id="|reason-${row.id}|" name="reason" th:value="${row.flagReason}">
+<button class="primary" type="submit">Lưu</button></form></td></tr>
+<tr th:if="${specialCases.items.isEmpty()}"><td th:colspan="${officer ? 6 : 5}">Không có đăng ký phù hợp.</td></tr></tbody></table></div>
+<nav class="people-pager" aria-label="Phân trang sinh viên đặc thù">
+<a th:if="${specialCases.page > 0}" th:href="@{/mvc/students/special-cases(page=${specialCases.page - 1},size=${size},semesterId=${semesterId},type=${type})}">Trang trước</a>
+<span th:text="|${specialCases.totalElements} đăng ký · Trang ${specialCases.page + 1}/${specialCases.totalPages > 0 ? specialCases.totalPages : 1}|"></span>
+<a th:if="${specialCases.page + 1 < specialCases.totalPages}" th:href="@{/mvc/students/special-cases(page=${specialCases.page + 1},size=${size},semesterId=${semesterId},type=${type})}">Trang sau</a>
+</nav></div></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

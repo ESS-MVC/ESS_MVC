@@ -1,0 +1,54 @@
+package com.ess.modules.student.repository;
+
+import com.ess.modules.student.entity.StudentRegistration;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Collection;
+import java.util.List;
+
+public interface StudentRegistrationRepository extends JpaRepository<StudentRegistration, Long> {
+
+    List<StudentRegistration> findByMssv(String mssv);
+
+    // Scalar locking current read: avoids stale managed registrations and loading peer rosters.
+    @Query(value = "SELECT r.sbd FROM student_registrations r JOIN exam_sessions es ON es.id = r.exam_session_id " +
+            "WHERE es.exam_schedule_id = :scheduleId AND es.id <> :excludeSessionId AND r.sbd IS NOT NULL FOR UPDATE",
+            nativeQuery = true)
+    List<String> findPeerSbdCodesByScheduleIdForUpdate(
+            @Param("scheduleId") Long scheduleId,
+            @Param("excludeSessionId") Long excludeSessionId
+    );
+
+    @EntityGraph(attributePaths = {
+            "examSession.examSchedule",
+            "examSession.room",
+            "examSession.subject",
+            "examSession.invigilators"
+    })
+    List<StudentRegistration> findWithInvigilatorsByMssv(String mssv);
+
+    /**
+     * Đếm sĩ số của nhiều ca thi trong một truy vấn, tránh tải toàn bộ danh sách đăng ký chỉ để đếm.
+     * Mỗi phần tử trả về gồm [examSessionId, count].
+     */
+    @Query("SELECT r.examSession.id, COUNT(r) FROM StudentRegistration r " +
+            "WHERE r.examSession.id IN :sessionIds GROUP BY r.examSession.id")
+    List<Object[]> countByExamSessionIdIn(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE StudentRegistration r SET r.examSession.id = :sessionId WHERE r.id = :regId")
+    int reassignExamSession(@Param("regId") Long regId, @Param("sessionId") Long sessionId);
+
+    @Modifying(clearAutomatically = false, flushAutomatically = true)
+    @Query("UPDATE StudentRegistration r SET r.sbd = NULL WHERE r.examSession.id = :sessionId")
+    int clearSbdsByExamSessionId(@Param("sessionId") Long sessionId);
+
+    @Query("SELECT s.subject.id, COUNT(r) FROM StudentRegistration r "
+            + "JOIN r.examSession s JOIN s.examSchedule se "
+            + "WHERE s.subject.id IN :subjectIds AND se.status = 'PUBLISHED' GROUP BY s.subject.id")
+    List<Object[]> countRegistrationsBySubjectIds(@Param("subjectIds") Collection<Long> subjectIds);
+}

@@ -1,0 +1,17 @@
+<!doctype html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khung thời gian | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/schedule/schedule.css}"><script defer th:src="@{/mvc-assets/schedule/schedule.js}"></script></head><body><header th:replace="~{mvc/fragments :: header}"></header><main class="container schedule-area"><nav th:replace="~{mvc/schedule/ui :: nav}"></nav><p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p><p class="alert" role="alert" th:if="${error}" th:text="${error}"></p><section class="hero"><h1>Khung thời gian thi</h1><p th:if="${capacity != null}" th:text="|${capacity.validDays} ngày · ${capacity.activeSlotsPerDay} ca/ngày · ${capacity.totalAvailableSlots} ca khả dụng|"></p><p class="alert" th:if="${capacity != null && capacity.shortage}" th:text="${capacity.warningMessage}"></p></section>
+<section class="card"><h2>Cấu hình ca và ngày nghỉ</h2><p th:if="${capacity == null}">Chưa lưu khung thi. Bốn ca dưới đây là gợi ý; cán bộ khảo thí cần nhập ngày và lưu trước khi áp dụng.</p>
+<form method="post" th:action="@{/mvc/constraints/timeframe}" th:object="${timeframe}">
+<ul class="alert" role="alert" th:if="${#fields.hasAnyErrors()}"><li th:each="err : ${#fields.allErrors()}" th:text="${err}"></li></ul>
+<fieldset th:disabled="${!officer}"><legend>Khung thi hiện tại</legend>
+<div class="schedule-fields"><label>Ngày bắt đầu<input type="date" required th:field="*{startDate}"></label><label>Ngày kết thúc<input type="date" required th:field="*{endDate}"></label>
+<label>Số ca dự kiến tối thiểu<input type="number" min="1" required th:field="*{requiredSlots}"></label></div>
+<label for="excluded">Ngày nghỉ (YYYY-MM-DD, mỗi ngày một dòng)</label><textarea id="excluded" name="excluded" rows="5" th:text="${excluded}"></textarea>
+<div class="table-scroll"><table><thead><tr><th>Ca</th><th>Tên ca</th><th>Bắt đầu</th><th>Thời lượng (phút)</th><th>Đệm (phút)</th><th>Mở ca</th></tr></thead><tbody>
+<tr th:each="s, i : ${timeframe.slots}"><th scope="row"><span th:text="${s.slotNumber}"></span><input type="hidden" th:field="*{slots[__${i.index}__].slotNumber}"></th>
+<td><input aria-label="Tên ca" required th:field="*{slots[__${i.index}__].label}"></td>
+<td><input aria-label="Bắt đầu" type="time" step="1" required th:field="*{slots[__${i.index}__].startTime}"></td>
+<td><input aria-label="Thời lượng (phút)" type="number" min="1" required th:field="*{slots[__${i.index}__].durationMinutes}"></td>
+<td><input aria-label="Đệm (phút)" type="number" min="15" max="30" required th:field="*{slots[__${i.index}__].bufferMinutes}"></td>
+<td><input aria-label="Mở ca" type="checkbox" th:field="*{slots[__${i.index}__].enabled}"></td></tr>
+</tbody></table></div></fieldset><button th:if="${officer}" class="primary" type="submit">Lưu khung thi</button></form>
+</section></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

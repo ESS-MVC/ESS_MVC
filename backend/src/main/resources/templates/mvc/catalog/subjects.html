@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Môn học | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Môn học</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<form class="card filters" method="get" th:action="@{/mvc/catalog/subjects}">
+<label>Khoa <input name="faculty" list="faculties" th:value="${faculty}" placeholder="Tất cả khoa"></label>
+<datalist id="faculties"><option th:each="f : ${faculties}" th:value="${f.name}"></option></datalist>
+<label>Hình thức <select name="examFormat"><option value="">Tất cả</option>
+<option th:each="f : ${formats}" th:value="${f}" th:text="${f}" th:selected="${f == examFormat}"></option></select></label>
+<button type="submit" class="secondary">Lọc</button><a th:href="@{/mvc/catalog/subjects}">Xóa bộ lọc</a>
+</form>
+<div class="catalog-actions">
+<a th:if="${canEdit}" th:href="@{/mvc/catalog/subjects/new}">+ Thêm môn học</a>
+<a th:href="@{/mvc/catalog/subjects/warnings}">Cảnh báo sức chứa</a>
+<a th:href="@{/mvc/catalog/subjects/template}">Mẫu Excel có ID bộ môn</a>
+<a th:href="@{/mvc/catalog/subjects/template(includeResponsibleDepartment=false)}">Mẫu Excel cũ</a>
+<a th:href="@{/mvc/catalog/subjects/export(faculty=${faculty},examFormat=${examFormat})}">Xuất Excel theo bộ lọc</a>
+<a th:href="@{/mvc/catalog/subjects/export(faculty=${faculty},examFormat=${examFormat},includeResponsibleDepartment=false)}">Xuất Excel định dạng cũ</a>
+</div>
+<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/subjects/import}">
+<label>Nhập Excel <input name="file" type="file" accept=".xlsx" required></label>
+<button type="submit" class="secondary">Nhập môn học</button>
+<small>Dùng cột ID bộ môn dạng văn bản nếu có hơn 15 chữ số. Mẫu cũ vẫn nhập được.</small>
+</form>
+<div class="card catalog-table"><table><thead><tr><th>Mã</th><th>Môn học</th><th>Khoa</th><th>Hình thức</th><th>Phòng</th><th>ID bộ môn</th><th>Phút</th><th>Sĩ số</th><th>Đại cương</th><th th:if="${canEdit}">Thao tác</th></tr></thead>
+<tbody><tr th:each="s : ${rows.items}">
+<td th:text="${s.subjectCode}"></td><td th:text="${s.subjectName}"></td><td th:text="${s.faculty}"></td>
+<td th:text="${s.examFormat == 'THEORY' ? 'Lý thuyết (cũ)' : s.examFormat}"></td>
+<td th:text="${roomRequirementLabels[s.specialRoomRequirement] ?: s.specialRoomRequirement}"></td><td th:text="${s.responsibleDepartmentId ?: '—'}"></td>
+<td th:text="${s.defaultDuration}"></td><td th:text="${s.expectedStudents}"></td><td th:text="${s.general ? 'Có' : 'Không'}"></td>
+<td th:if="${canEdit}"><a th:href="@{/mvc/catalog/subjects/{id}/edit(id=${s.id})}">Sửa</a></td></tr>
+<tr th:if="${#lists.isEmpty(rows.items)}"><td th:colspan="${canEdit ? 10 : 9}">Không tìm thấy môn học.</td></tr></tbody></table></div>
+<nav class="catalog-pages" aria-label="Phân trang môn học">
+<a th:if="${rows.page > 0}" th:href="@{/mvc/catalog/subjects(page=${rows.page - 1},faculty=${faculty},examFormat=${examFormat})}">Trước</a>
+<span th:text="|Trang ${rows.page + 1} · ${rows.totalElements} môn học|"></span>
+<a th:if="${rows.page + 1 < rows.totalPages}" th:href="@{/mvc/catalog/subjects(page=${rows.page + 1},faculty=${faculty},examFormat=${examFormat})}">Sau</a>
+</nav>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

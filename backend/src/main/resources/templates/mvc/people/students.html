@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sinh viên dự thi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card">
+<div class="section-heading"><div><p class="eyebrow">HỒ SƠ DỰ THI</p><h1>Sinh viên và học phần</h1></div>
+<div class="people-actions"><a class="people-button secondary" th:href="@{/mvc/students/special-cases(semesterId=${semesterId})}">Sinh viên đặc thù</a>
+<a class="people-button" th:if="${officer}" th:href="@{/mvc/students/import}">Nhập Excel</a></div></div><div th:replace="~{mvc/people/messages :: messages}"></div>
+<form method="get" th:action="@{/mvc/students}" class="people-filters">
+<div><label for="keyword">Tìm kiếm</label><input id="keyword" name="keyword" th:value="${keyword}" placeholder="MSSV, họ tên, học phần, lớp, khoa"></div>
+<div><label for="semesterId">Học kỳ</label><input id="semesterId" name="semesterId" th:value="${semesterId}" maxlength="50" placeholder="Tất cả học kỳ"></div>
+<div><label for="type">Phân loại</label><select id="type" name="type"><option value="">Tất cả</option>
+<option value="REGULAR" th:selected="${type != null and type.name() == 'REGULAR'}">Học lần đầu</option>
+<option value="RETAKE" th:selected="${type != null and type.name() == 'RETAKE'}">Học lại</option>
+<option value="ADVANCED" th:selected="${type != null and type.name() == 'ADVANCED'}">Học vượt</option>
+<option value="COMPOSITE" th:selected="${type != null and type.name() == 'COMPOSITE'}">Học ghép</option>
+</select></div><div><label for="size">Dòng / trang</label><input id="size" type="number" name="size" min="1" th:value="${rows.size}"></div>
+<button class="primary" type="submit">Áp dụng</button>
+</form>
+<div class="people-table"><table><thead><tr><th scope="col">MSSV</th><th scope="col">Họ tên</th><th scope="col">Lớp</th><th scope="col">Khoa</th><th scope="col">Mã học phần</th><th scope="col">Học kỳ</th><th scope="col">Phân loại</th><th scope="col">SBD</th><th scope="col">Ghế</th><th th:if="${officer}" scope="col">Thao tác</th></tr></thead>
+<tbody><tr th:each="row : ${rows.content}">
+<td><a th:href="@{/mvc/students/{mssv}(mssv=${row.mssv})}" th:text="${row.mssv}"></a></td>
+<td th:text="${row.fullName}"></td><td th:text="${row.classGroup ?: '—'}"></td><td th:text="${row.faculty ?: '—'}"></td>
+<td th:text="${row.subjectCode ?: '—'}" th:title="${row.subjectName}"></td><td th:text="${row.semesterId ?: '—'}"></td>
+<td><span th:replace="~{mvc/people/enrollment-label :: label(${row.enrollmentType})}"></span></td>
+<td th:text="${row.sbd ?: '—'}"></td><td th:text="${row.seatNumber > 0 ? row.seatNumber : '—'}"></td>
+<td th:if="${officer}"><a th:href="@{/mvc/students/{mssv}/entries/{source}/{id}/edit(mssv=${row.mssv},source=${row.source},id=${row.id})}">Chỉnh sửa</a></td></tr>
+<tr th:if="${rows.empty}"><td th:colspan="${officer ? 10 : 9}">Không có đăng ký phù hợp.</td></tr></tbody></table></div>
+<nav class="people-pager" aria-label="Phân trang sinh viên">
+<a th:if="${rows.hasPrevious()}" th:href="@{/mvc/students(page=${rows.number - 1},size=${rows.size},keyword=${keyword},semesterId=${semesterId},type=${type})}">Trang trước</a>
+<span th:text="|${rows.totalElements} lượt đăng ký · Trang ${rows.number + 1}/${rows.totalPages > 0 ? rows.totalPages : 1}|"></span>
+<a th:if="${rows.hasNext()}" th:href="@{/mvc/students(page=${rows.number + 1},size=${rows.size},keyword=${keyword},semesterId=${semesterId},type=${type})}">Trang sau</a>
+</nav></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

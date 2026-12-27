@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hồ sơ sinh viên | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">CỔNG SINH VIÊN</p><h1 th:text="${profile.fullName}">Hồ sơ sinh viên</h1>
+<p th:text="${profile.mssv}"></p><a th:href="@{/mvc/student}">Quay lại lịch thi cá nhân</a></section>
+<section class="card"><h2>Thông tin cá nhân</h2>
+  <dl class="facts"><div><dt>Lớp / khóa</dt><dd><span th:text="${profile.classGroup}"></span> <span th:text="${profile.cohort}"></span></dd></div>
+  <div><dt>Khoa / ngành</dt><dd><span th:text="${profile.faculty}"></span> <span th:text="${profile.major}"></span></dd></div>
+  <div><dt>Email</dt><dd th:text="${profile.email}"></dd></div><div><dt>Môn đã xếp lịch / tổng môn</dt><dd th:text="${profile.scheduledSubjects + ' / ' + profile.totalSubjects}"></dd></div></dl>
+</section>
+<section class="card"><h2>Đăng ký học phần</h2>
+  <p class="muted" th:if="${#lists.isEmpty(profile.registrations)}">Chưa có đăng ký.</p>
+  <div class="table-wrap" th:unless="${#lists.isEmpty(profile.registrations)}"><table>
+    <thead><tr><th>Học kỳ</th><th>Mã môn</th><th>Môn học</th><th>Loại đăng ký</th><th>Số báo danh</th></tr></thead>
+    <tbody><tr th:each="enrollment : ${profile.registrations}"><td th:text="${enrollment.semesterId}"></td><td th:text="${enrollment.subjectCode}"></td>
+      <td th:text="${enrollment.subjectName}"></td><td th:text="${enrollment.enrollmentType}"></td><td th:text="${enrollment.sbd}"></td></tr></tbody>
+  </table></div>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body>
+</html>

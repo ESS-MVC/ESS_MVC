@@ -1,0 +1,68 @@
+name: ESS MVC trusted scope
+on:
+  pull_request_target:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+jobs:
+  trusted-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      PR_NUMBER: ${{ github.event.number }}
+    steps:
+      # Status is deliberately on the PR head, not pull_request_target's base commit.
+      - name: Mark exact head pending
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -d '{"state":"pending","context":"ess-mvc/scope-and-core","description":"Trusted base-side scope check"}' >/dev/null
+      # Checkout trusted BASE, never untrusted HEAD. No build, test, npm, action or script from PR.
+      - name: Checkout exact trusted base
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Fetch proposed objects without checking them out
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BASE_REF" == "dev" || "$BASE_REF" == "main" ]]
+          git fetch --no-tags origin "+refs/pull/$PR_NUMBER/head:refs/ess/guard-head" "+refs/heads/$BASE_REF:refs/ess/guard-base"
+          test "$(git rev-parse refs/ess/guard-head)" = "$HEAD_SHA"
+          test "$(git rev-parse refs/ess/guard-base)" = "$BASE_SHA"
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+      - name: Evaluate ownership, review, shared handlers and migration freeze
+        id: guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 .github/ess-guard/guard.py
+      - name: Publish exact-head status
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.guard.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          state=failure
+          [[ "$OUTCOME" == success ]] && state=success
+          payload="$(jq -cn --arg s "$state" --arg u "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" '{state:$s,context:"ess-mvc/scope-and-core",description:"See trusted scope results; rerun after shared review",target_url:$u}')"
+          curl --fail --silent --show-error -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -d "$payload" >/dev/null

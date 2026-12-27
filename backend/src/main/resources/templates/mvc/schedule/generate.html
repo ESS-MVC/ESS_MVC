@@ -1,0 +1,19 @@
+<!doctype html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sinh lịch thi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/schedule/schedule.css}"><script defer th:src="@{/mvc-assets/schedule/schedule.js}"></script><script defer th:src="@{/mvc-assets/schedule/workbench.js}"></script></head><body><header th:replace="~{mvc/fragments :: header}"></header><main class="container schedule-area"><nav th:replace="~{mvc/schedule/ui :: nav}"></nav><p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p><p class="alert" role="alert" th:if="${error}" th:text="${error}"></p><section class="hero"><h1>Sinh lịch thi tự động</h1><p>Chọn dữ liệu đầu vào và kiểm tra thiếu hụt trước khi đưa tác vụ vào hàng đợi.</p></section>
+<section class="card">
+<form method="post" th:action="@{/mvc/schedules/generate}" th:object="${scheduleRequest}" data-generate-form>
+<ul class="alert" role="alert" th:if="${#fields.hasAnyErrors()}"><li th:each="err : ${#fields.allErrors()}" th:text="${err}"></li></ul>
+<div class="schedule-fields">
+<label>Học kỳ<input required maxlength="50" th:field="*{academicTerm}"></label>
+<label th:if="${sectionPolicy}">Khoa tổ chức<select th:field="*{organizingFacultyId}"><option value="">Toàn trường</option><option th:each="f : ${faculties}" th:value="${f.id}" th:text="|${f.code} · ${f.name}|"></option></select></label>
+<label>Ngày bắt đầu<input type="date" required th:field="*{startDate}"></label>
+<label>Ngày kết thúc<input type="date" required th:field="*{endDate}"></label>
+<label>Số phương án<input type="number" min="1" max="20" th:field="*{solutionCount}" placeholder="Mặc định hệ thống"></label>
+</div>
+<div class="schedule-fields">
+<label><span th:if="${sectionPolicy}">Môn thi (để trống = các môn có đăng ký đủ điều kiện trong phạm vi V2)</span><span th:unless="${sectionPolicy}">Môn thi (để trống = toàn bộ danh mục môn; cần chọn rõ môn khi còn định dạng legacy THEORY)</span><select multiple size="7" th:field="*{subjectIds}"><option th:each="s : ${subjects}" th:value="${s.id}" th:text="|${s.subjectCode} · ${s.subjectName}|"></option></select></label>
+<label>Phòng hoạt động (để trống = tất cả phòng phù hợp)<select multiple size="7" th:field="*{availableRoomIds}"><option th:each="r : ${rooms}" th:value="${r.id}" th:text="|${r.roomCode} · ${r.roomType} · ${r.capacity} chỗ|"></option></select></label>
+</div>
+<details><summary>Tham số Solver nâng cao</summary><div class="schedule-fields"><label>Kích thước quần thể<input type="number" min="1" max="1000" th:field="*{populationSize}"></label><label>Thế hệ tối đa<input type="number" min="1" max="1000" th:field="*{maxGenerations}"></label></div></details>
+<p role="status" data-generate-status></p><div class="schedule-actions"><button class="secondary" type="submit" th:formaction="@{/mvc/schedules/preflight}">Kiểm tra tài nguyên</button> <button type="submit" class="primary" th:disabled="${sectionPolicy && !sectionMutationReady}">Sinh lịch</button><p th:if="${sectionPolicy && !sectionMutationReady}" class="alert">V2 đang mở cho kiểm tra dữ liệu, chưa cho phép ghi phương án.</p></div>
+</form></section>
+<div th:if="${warnings != null}" th:insert="~{mvc/schedule/ui :: warnings(${warnings},null)}"></div></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

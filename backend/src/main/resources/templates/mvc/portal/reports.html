@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Báo cáo kỳ thi | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">KHẢO THÍ</p><h1>Báo cáo kỳ thi</h1><p th:if="${overview.academicTerm != null}" th:text="${overview.academicTerm}"></p></section>
+<form class="card filters" method="get" th:action="@{/mvc/reports}">
+  <label>Mã lịch thi<input type="number" name="scheduleId" th:value="${param.scheduleId != null ? param.scheduleId[0] : ''}" min="1"></label><label>Tòa nhà<input type="text" name="building" th:value="${param.building != null ? param.building[0] : ''}" ></label>
+  <label>Từ ngày<input type="date" name="fromDate" th:value="${param.fromDate != null ? param.fromDate[0] : ''}" ></label><label>Đến ngày<input type="date" name="toDate" th:value="${param.toDate != null ? param.toDate[0] : ''}" ></label>
+  <div class="actions">
+    <button class="primary" type="submit">Lọc báo cáo</button>
+    <button class="secondary" type="submit" name="format" value="xlsx" th:attr="formaction=@{/mvc/reports/export}">Tải Excel</button>
+    <button class="secondary" type="submit" name="format" value="pdf" th:attr="formaction=@{/mvc/reports/export}">Tải PDF</button>
+  </div>
+</form>
+<section class="summary" aria-label="Tổng quan kỳ thi">
+  <div><small>Ca thi</small><strong th:text="${overview.totalSessions}"></strong></div>
+  <div><small>Lượt sinh viên</small><strong th:text="${overview.totalStudentTurns}"></strong></div>
+  <div><small>Phòng sử dụng / hoạt động</small><strong th:text="${overview.usedRoomsCount + ' / ' + overview.totalActiveRoomsCount}"></strong></div>
+  <div><small>Giám thị tham gia</small><strong th:text="${overview.activeInvigilatorsCount}"></strong></div>
+</section>
+<section class="card"><h2>Tổng hợp</h2>
+  <dl class="facts">
+    <div><dt>Mức sử dụng phòng trung bình</dt><dd th:text="${#numbers.formatDecimal(overview.averageRoomUtilization, 1, 1) + '%'}"></dd></div>
+    <div><dt>Độ lệch phân công giám thị</dt><dd th:text="${#numbers.formatDecimal(overview.invigilatorLoadDeviation, 1, 2)}"></dd></div>
+    <div><dt>Ca phòng lý thuyết</dt><dd id="report-theory-count" th:text="${overview.theorySessionsCount}"></dd></div>
+    <div><dt>Tổng ca phòng TH và phòng máy</dt><dd id="report-lab-count" th:text="${overview.labSessionsCount}"></dd></div>
+    <div><dt>Trong đó: phòng TH (LAB)</dt><dd id="report-practical-lab-count" th:text="${overview.practicalLabSessionsCount}"></dd></div>
+    <div><dt>Trong đó: phòng máy tính</dt><dd id="report-computer-room-count" th:text="${overview.computerRoomSessionsCount}"></dd></div>
+    <div><dt>Ca phòng vẽ (DRAWING)</dt><dd id="report-drawing-count" th:text="${overview.drawingSessionsCount}"></dd></div>
+    <div><dt>Ca phòng khác/chưa xác định</dt><dd id="report-other-count" th:text="${overview.otherRoomSessionsCount}"></dd></div>
+  </dl>
+</section>
+<section class="card"><h2>Mức sử dụng theo tòa</h2><div class="table-wrap"><table>
+  <thead><tr><th>Tòa nhà</th><th>Phòng sử dụng</th><th>Ca thi</th><th>Sức chứa</th><th>Mức sử dụng</th></tr></thead>
+  <tbody><tr th:each="row : ${overview.buildingStats}"><td th:text="${row.building}"></td><td th:text="${row.usedRooms}"></td>
+    <td th:text="${row.totalSessions}"></td><td th:text="${row.totalCapacity}"></td><td th:text="${#numbers.formatDecimal(row.averageUtilization, 1, 1) + '%'}"></td></tr></tbody>
+</table></div></section>
+<section class="card"><h2>Thống kê ngày và ca</h2><div class="table-wrap"><table>
+  <thead><tr><th>Ngày</th><th>Ca 1</th><th>Ca 2</th><th>Ca 3</th><th>Ca 4</th><th>Tổng ca</th><th>Lượt SV</th></tr></thead>
+  <tbody><tr th:each="row : ${overview.dailySlotStats}"><td th:text="${row.examDate}"></td><td th:text="${row.slot1Count}"></td>
+    <td th:text="${row.slot2Count}"></td><td th:text="${row.slot3Count}"></td><td th:text="${row.slot4Count}"></td>
+    <td th:text="${row.totalSessions}"></td><td th:text="${row.totalStudents}"></td></tr></tbody>
+</table></div></section>
+<section class="card"><h2>Phân công giám thị</h2><div class="table-wrap"><table>
+  <thead><tr><th>Mã</th><th>Họ tên</th><th>Ca đã xếp</th><th>Định mức</th><th>Tỷ lệ</th><th>Trạng thái</th></tr></thead>
+  <tbody><tr th:each="row : ${overview.invigilatorWorkload}"><td th:text="${row.teacherCode}"></td><td th:text="${row.fullName}"></td>
+    <td th:text="${row.assignedSessions}"></td><td th:text="${row.maxDutySlots}"></td>
+    <td th:text="${#numbers.formatDecimal(row.loadPercentage, 1, 1) + '%'}"></td><td th:text="${row.workloadStatus}"></td></tr></tbody>
+</table></div></section>
+<section class="card"><h2>Môn học đông sinh viên</h2><div class="table-wrap"><table>
+  <thead><tr><th>Mã môn</th><th>Tên môn</th><th>Số phòng</th><th>Lượt sinh viên</th></tr></thead>
+  <tbody><tr th:each="row : ${overview.topSubjects}"><td th:text="${row.subjectCode}"></td><td th:text="${row.subjectName}"></td>
+    <td th:text="${row.roomCount}"></td><td th:text="${row.totalStudents}"></td></tr></tbody>
+</table></div></section>
+<section class="card"><h2>Xuất lịch tổng thể</h2>
+  <form class="filters" method="get" th:action="@{/mvc/reports/master-export}">
+    <label>Mã lịch thi<input type="number" name="scheduleId" min="1" th:value="${overview.scheduleId}" required></label>
+    <label>Khoa<input name="faculty"></label><label>ID bộ môn phụ trách<input name="department" inputmode="numeric" pattern="[0-9]{1,19}" maxlength="19" placeholder="Ví dụ: 101"><small>So khớp đúng ID, không suy từ tên khoa.</small></label>
+    <label>Ngày thi<input type="date" name="examDate"></label><label>Ca thi<input type="number" name="timeSlot" min="1" max="4"></label>
+    <label>Môn học<input name="subject"></label>
+    <div class="actions"><button type="submit" class="primary" name="format" value="xlsx">Tải Excel</button>
+      <button type="submit" class="secondary" name="format" value="pdf">Tải PDF</button></div>
+  </form>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body></html>

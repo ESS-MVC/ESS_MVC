@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yêu cầu rút ca và thay thế | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">CỔNG GIẢNG VIÊN</p><h1>Yêu cầu rút ca và thay thế</h1><a th:href="@{/mvc/teacher}">Quay lại lịch coi thi</a></section>
+<p th:if="${success}" class="notice" role="status" th:text="${success}"></p>
+<section class="card"><h2>Yêu cầu nhận được</h2>
+  <p class="muted" th:if="${#lists.isEmpty(incomingRequests)}">Không có yêu cầu thay thế cần xác nhận.</p>
+  <article class="request" th:each="item : ${incomingRequests}">
+    <h3 th:text="${item.subjectCode + ' · ' + item.subjectName}"></h3>
+    <p th:text="${item.requesterName + ' · ' + item.examDate + ' · Ca ' + item.timeSlot + ' · Phòng ' + item.roomCode}"></p>
+    <p th:text="${item.reason}"></p><p class="tag" th:text="${item.statusLabel}"></p>
+    <div class="actions" th:if="${item.status == 'PENDING_PEER'}">
+      <form method="post" th:action="@{/mvc/teacher/withdrawals/{id}/confirm(id=${item.id})}"><button class="primary" type="submit">Đồng ý coi thi thay</button></form>
+      <form method="post" th:action="@{/mvc/teacher/withdrawals/{id}/reject(id=${item.id})}"><label>Lý do từ chối (không bắt buộc)<input name="reason"></label>
+      <button class="secondary" type="submit">Từ chối</button></form>
+    </div>
+  </article>
+</section>
+<section class="card"><h2>Đơn đã gửi</h2>
+  <p class="muted" th:if="${#lists.isEmpty(sentRequests)}">Chưa có đơn xin rút ca.</p>
+  <article class="request" th:each="item : ${sentRequests}">
+    <h3 th:text="${item.subjectCode + ' · ' + item.subjectName}"></h3>
+    <p th:text="${item.examDate + ' · Ca ' + item.timeSlot + ' · Phòng ' + item.roomCode}"></p>
+    <p th:text="${item.reason}"></p><p class="tag" th:text="${item.statusLabel}"></p>
+    <p th:if="${item.substituteName}" th:text="${'Người thay thế: ' + item.substituteName}"></p>
+    <p th:if="${item.reviewNote}" th:text="${'Phản hồi: ' + item.reviewNote}"></p>
+    <div class="actions">
+      <a th:unless="${item.status == 'DRAFT'}" th:href="@{/mvc/withdrawals/{id}/evidence(id=${item.id})}">Tải minh chứng</a>
+      <form th:if="${item.status == 'DRAFT'}" method="post" enctype="multipart/form-data" th:action="@{/mvc/withdrawals/{id}/evidence(id=${item.id})}">
+        <label>Minh chứng<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label><button class="secondary" type="submit">Tải lên</button>
+      </form>
+      <form th:if="${item.status == 'DRAFT' or item.status == 'PENDING' or item.status == 'PENDING_PEER'}" method="post"
+            th:action="@{/mvc/teacher/withdrawals/{id}/cancel(id=${item.id})}">
+        <button class="secondary" type="submit">Hủy đơn</button>
+      </form>
+    </div>
+  </article>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body>
+</html>

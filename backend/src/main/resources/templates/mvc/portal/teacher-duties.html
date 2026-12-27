@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lịch coi thi | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">CỔNG GIẢNG VIÊN</p><h1>Lịch coi thi</h1>
+  <p><strong th:text="${summary.fullName}"></strong> · <span th:text="${summary.teacherCode}"></span></p>
+  <a th:href="@{/mvc/teacher/withdrawals}">Đơn xin rút ca và yêu cầu thay thế</a>
+</section>
+<section class="summary" aria-label="Tổng quan coi thi">
+  <div><small>Ca đã phân công</small><strong th:text="${summary.assignedDutiesCount}"></strong></div>
+  <div><small>Định mức tối đa</small><strong th:text="${summary.maxDutySlots}"></strong></div>
+  <div><small>Ca bận</small><strong th:text="${summary.busySlotsCount}"></strong></div>
+  <div><small>Đơn đang chờ</small><strong th:text="${summary.pendingWithdrawalsCount}"></strong></div>
+</section>
+<form class="card filters" th:action="@{/mvc/teacher}" th:object="${filters}" method="get">
+  <label>Khoảng thời gian<select th:field="*{range}"><option value="ALL">Tất cả</option><option value="WEEK">Tuần này</option><option value="MONTH">Tháng này</option></select></label>
+  <label>Ngày thi<input type="date" th:field="*{date}"></label>
+  <label>Học kỳ<input th:field="*{academicTerm}"></label><label>Mã lịch<input type="number" min="1" th:field="*{examScheduleId}"></label>
+  <label>Ca thi<input type="number" min="1" max="4" th:field="*{timeSlot}"></label><label>Mã môn<input th:field="*{subjectCode}"></label>
+  <label>Mã phòng<input th:field="*{roomCode}"></label><label>Khoa<input th:field="*{faculty}"></label>
+  <div class="actions">
+    <button type="submit" class="primary">Lọc lịch coi thi</button><a th:href="@{/mvc/teacher}">Xóa bộ lọc</a>
+    <button type="submit" class="secondary" th:attr="formaction=@{/mvc/teacher/export.xlsx}">Excel</button><button type="submit" class="secondary" th:attr="formaction=@{/mvc/teacher/export.pdf}">PDF</button><button type="submit" class="secondary" th:attr="formaction=@{/mvc/teacher/export.ics}">Lịch ICS</button>
+  </div>
+</form>
+<section class="card"><h2>Danh sách ca</h2>
+  <p class="muted" th:if="${#lists.isEmpty(duties)}">Không có ca coi thi phù hợp.</p>
+  <div class="table-wrap" th:unless="${#lists.isEmpty(duties)}"><table>
+    <thead><tr><th>Học kỳ</th><th>Môn học</th><th>Ngày / ca</th><th>Phòng</th><th>Số SV</th><th>Đồng coi thi</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+    <tbody><tr th:each="exam : ${duties}">
+      <td th:text="${exam.academicTerm}"></td><td><strong th:text="${exam.subjectCode}"></strong><br><span th:text="${exam.subjectName}"></span></td>
+      <td><strong th:text="${exam.examDate}"></strong><br><span th:text="${'Ca ' + exam.timeSlot + ' · ' + exam.timeRange}"></span></td>
+      <td><span th:text="${exam.roomCode}"></span><br><small th:text="${exam.building}"></small></td><td th:text="${exam.studentCount}"></td>
+      <td><div th:each="peer : ${exam.coProctors}"><span th:text="${peer.fullName}"></span> <small th:text="${peer.department}"></small>
+      <small th:if="${peer.phone != null and !peer.phone.isBlank()}" th:text="${peer.phone}"></small>
+      <small th:if="${peer.email != null and !peer.email.isBlank()}" th:text="${peer.email}"></small></div></td>
+      <td th:text="${exam.statusLabel}"></td>
+      <td><a th:if="${exam.hoursUntilExam >= 48 and exam.sessionId != null}" th:href="@{/mvc/teacher/withdrawals/new(sessionId=${exam.sessionId})}">Xin rút ca</a>
+      <span th:unless="${exam.hoursUntilExam >= 48 and exam.sessionId != null}" class="muted">—</span></td>
+    </tr></tbody>
+  </table></div>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body>
+</html>

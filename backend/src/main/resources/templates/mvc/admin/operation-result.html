@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kết quả thao tác | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}">
+</head>
+<body>
+<main class="container">
+  <section class="card">
+    <p class="brand">ESS <small>MVC</small></p>
+    <h1 th:text="${success ? 'Khôi phục hoàn tất' : 'Yêu cầu không hoàn tất'}"></h1>
+    <p th:class="${success ? 'notice' : 'alert'}" role="status" th:text="${message}"></p>
+    <p class="alert" th:if="${maintenance}">Chế độ bảo trì đang bật. Không gửi lại yêu cầu khôi phục khi chưa xác minh trạng thái hệ thống.</p>
+    <a th:if="${success}" th:href="@{/mvc/login}">Đăng nhập lại</a>
+    <a th:if="${success != true and accessDenied != true}" th:href="@{/mvc/admin/backups}">Về danh mục sao lưu</a>
+    <a th:if="${accessDenied}" th:href="@{/mvc/dashboard}">Về trang tổng quan</a>
+  </section>
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body></html>

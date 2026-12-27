@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cảnh báo sức chứa phòng đặc thù | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Cảnh báo sức chứa phòng đặc thù</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p><a th:href="@{/mvc/catalog/subjects}">← Danh sách môn học</a></p>
+<div class="card catalog-table"><table><thead><tr><th>Mã</th><th>Môn học</th><th>Loại phòng</th><th>Dự kiến</th><th>Sức chứa</th><th>Còn thiếu</th></tr></thead>
+<tbody><tr th:each="r : ${rows}"><td th:text="${r.subjectCode}"></td><td th:text="${r.subjectName}"></td><td th:text="${r.requiredType == 'CONFLICTING' ? 'Yêu cầu phòng cũ hoặc mâu thuẫn; cần điều chỉnh' : r.requiredType}"></td>
+<td th:text="${r.expectedStudents}"></td><td th:text="${r.availableCapacity}"></td><td th:text="${r.shortage}"></td></tr>
+<tr th:if="${#lists.isEmpty(rows)}"><td colspan="6">Không có cảnh báo theo kiểm tra sức chứa hiện tại.</td></tr></tbody></table></div>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

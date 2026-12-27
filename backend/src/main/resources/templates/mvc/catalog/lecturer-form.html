@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thông tin giảng viên | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Thông tin giảng viên</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p><a th:href="@{/mvc/catalog/lecturers}">← Danh sách giảng viên</a></p>
+<form class="card catalog-form" method="post" th:object="${form}" th:action="${id == null} ? @{/mvc/catalog/lecturers} : @{/mvc/catalog/lecturers/{id}(id=${id})}">
+<p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
+<div class="catalog-grid">
+<label>Mã giảng viên <input th:field="*{teacherCode}" required th:readonly="${id != null}"></label>
+<label>Họ tên <input th:field="*{fullName}" required></label>
+<label>Email QNU <input th:field="*{email}" type="email" required></label>
+<label>Điện thoại <input th:field="*{phone}" type="tel"></label>
+<label>Khoa <select th:field="*{facultyId}"><option value="">Chưa chọn khoa</option>
+<option th:each="f : ${faculties}" th:value="${f.id}" th:text="${f.name}"></option></select></label>
+<label>ID bộ môn <input name="departmentId" th:value="${departmentId}" inputmode="numeric" maxlength="19" pattern="[0-9]{1,19}"></label>
+<label>Định mức coi thi <input th:field="*{maxDutySlots}" type="number" min="1" required></label>
+<label class="check-label" th:if="${id != null}"><input type="checkbox" th:field="*{active}"> Đang hoạt động</label>
+</div>
+<p class="muted">Bộ môn và khoa là hai thông tin khác nhau. Để trống ID bộ môn khi sửa sẽ giữ liên kết hiện tại.</p>
+<button class="primary" type="submit">Lưu giảng viên</button>
+</form>
+<form th:if="${id != null}" class="card filters" method="post" th:action="@{/mvc/catalog/lecturers/{id}/quota(id=${id})}">
+<label>Chỉ đổi định mức <input name="quota" type="number" min="1" th:value="${form.maxDutySlots}" required></label>
+<button type="submit" class="secondary">Cập nhật định mức</button>
+</form>
+<form th:if="${id != null and form.active}" class="card catalog-danger" method="post" th:action="@{/mvc/catalog/lecturers/{id}/deactivate(id=${id})}">
+<p>Ngừng phân công không xóa hồ sơ giảng viên.</p><button type="submit" class="secondary">Ngừng phân công</button>
+</form>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

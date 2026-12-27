@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xin rút ca coi thi | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">CỔNG GIẢNG VIÊN</p><h1>Xin rút ca coi thi</h1>
+<p th:text="${exam.subjectCode + ' · ' + exam.subjectName + ' · ' + exam.examDate + ' · Ca ' + exam.timeSlot + ' · Phòng ' + exam.roomCode}"></p>
+<a th:href="@{/mvc/teacher}">Quay lại lịch coi thi</a></section>
+<section class="card"><h2>Đơn và minh chứng</h2>
+  <p>Đây là thay thế một chiều. Nếu đề xuất người coi thi thay, người đó cần đồng ý trước khi cán bộ khảo thí xét duyệt.</p>
+  <form th:action="@{/mvc/teacher/withdrawals}" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="sessionId" th:value="${exam.sessionId}">
+    <label>Lý do<textarea name="reason" rows="5" required></textarea></label>
+    <label>Giảng viên đề xuất
+      <select name="suggestedReplacement"><option value="">Không đề xuất — cán bộ khảo thí chọn</option>
+        <option th:each="candidate : ${candidates}" th:value="${candidate.teacherCode}"
+                th:text="${candidate.teacherCode + ' · ' + candidate.fullName}"></option>
+      </select></label>
+    <label>Minh chứng<input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png" required></label>
+    <div class="actions"><button class="primary" type="submit">Gửi đơn xin rút ca</button><a th:href="@{/mvc/teacher/withdrawals}">Xem đơn đã gửi</a></div>
+  </form>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body>
+</html>

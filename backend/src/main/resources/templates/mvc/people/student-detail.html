@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng ký theo MSSV | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card">
+<a th:href="@{/mvc/dashboard}">← Tổng quan</a>
+<h1 th:text="|Đăng ký dự thi của ${mssv}|"></h1><div th:replace="~{mvc/people/messages :: messages}"></div>
+<div class="people-table"><table><thead><tr><th scope="col">Họ tên</th><th scope="col">Học phần</th><th scope="col">Học kỳ</th><th scope="col">Phân loại</th><th scope="col">Số báo danh</th><th scope="col">Ghế</th></tr></thead>
+<tbody><tr th:each="row : ${rows}">
+<td th:text="${row.fullName}"></td><td th:text="|${row.subjectCode ?: '—'} · ${row.subjectName ?: '—'}|"></td>
+<td th:text="${row.semesterId ?: '—'}"></td><td><span th:replace="~{mvc/people/enrollment-label :: label(${row.enrollmentType})}"></span></td>
+<td th:text="${row.sbd ?: '—'}"></td><td th:text="${row.seatNumber > 0 ? row.seatNumber : '—'}"></td>
+</tr><tr th:if="${rows.empty}"><td colspan="6">Không có đăng ký.</td></tr></tbody></table></div>
+</section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

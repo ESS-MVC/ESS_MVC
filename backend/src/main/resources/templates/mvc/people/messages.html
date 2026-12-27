@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
+<div th:fragment="messages">
+<p class="notice" role="status" th:if="${success}" th:text="${success}"></p>
+<p class="alert" role="alert" th:if="${error}" th:text="${error}"></p>
+<ul class="alert" role="alert" th:if="${fieldErrors != null and !fieldErrors.isEmpty()}">
+<li th:each="message : ${fieldErrors}" th:text="${message}"></li></ul>
+</div></body></html>

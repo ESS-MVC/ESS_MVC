@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
+<body class="login-body">
+<main class="login-card"><div class="brand">ESS <small>MVC</small></div><p class="muted">Hệ thống xếp lịch thi</p>
+<h1>Đăng nhập</h1><p class="alert" role="alert" th:if="${error}" th:text="${error}"></p>
+<p class="notice" th:if="${param.logout}">Bạn đã đăng xuất.</p>
+<p class="notice" th:if="${param.passwordChanged}">Đổi mật khẩu thành công. Vui lòng đăng nhập lại.</p>
+<p id="retry-status" class="notice" role="timer" aria-label="Thời gian chờ đăng nhập" th:if="${retryAfterSeconds != null and retryAfterSeconds > 0}"
+   th:attr="data-retry-seconds=${retryAfterSeconds}">Vui lòng chờ trước khi thử lại.</p>
+<form method="post" data-single-submit data-retry-form th:action="@{/mvc/login}" th:object="${form}">
+<label for="username">Tên đăng nhập hoặc email</label><input id="username" th:field="*{username}" autocomplete="username" required autofocus>
+<label for="password">Mật khẩu</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button type="button" class="secondary" hidden data-password-toggle="password" aria-controls="password" aria-pressed="false">Hiện mật khẩu</button>
+<button class="primary" type="submit" data-pending-label="Đang kiểm tra…">Đăng nhập</button>
+</form><p class="muted">Môi trường MVC độc lập · Dữ liệu thử nghiệm</p></main>
+</body></html>

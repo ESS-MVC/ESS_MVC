@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lịch thi sinh viên | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">CỔNG SINH VIÊN</p>
+  <h1 th:text="${lookup ? 'Tra cứu lịch thi theo mã sinh viên' : 'Lịch thi cá nhân'}">Lịch thi cá nhân</h1>
+  <div class="actions" th:unless="${lookup}"><a th:href="@{/mvc/student/profile}">Hồ sơ sinh viên</a>
+    <a th:href="@{/mvc/student/export.xlsx}">Tải Excel kỳ hiện tại</a>
+    <a th:href="@{/mvc/student/export.pdf}">Tải PDF kỳ hiện tại</a></div>
+</section>
+<form th:if="${lookup}" class="card filters" th:action="@{/mvc/student/lookup}" method="get">
+  <label>Mã sinh viên<input type="text" name="mssv" th:value="${param.mssv != null ? param.mssv[0] : ''}" required maxlength="20"></label>
+  <div class="actions"><button class="primary" type="submit">Tra cứu</button></div>
+</form>
+<form th:unless="${lookup}" class="card filters" th:action="@{/mvc/student}" method="get">
+  <label>Học kỳ<input type="text" name="semester" th:value="${param.semester != null ? param.semester[0] : ''}" ></label><label>Đợt thi<input type="text" name="batch" th:value="${param.batch != null ? param.batch[0] : ''}" ></label><label>Ngày thi<input type="date" name="date" th:value="${param.date != null ? param.date[0] : ''}" ></label>
+  <label>Ca thi<input type="number" name="slot" th:value="${param.slot != null ? param.slot[0] : ''}" min="1" max="4"></label><label>Mã môn<input type="text" name="subject" th:value="${param.subject != null ? param.subject[0] : ''}" ></label>
+  <label>Mã phòng<input type="text" name="room" th:value="${param.room != null ? param.room[0] : ''}" ></label><label>Khoa<input type="text" name="faculty" th:value="${param.faculty != null ? param.faculty[0] : ''}" ></label>
+  <div class="actions"><button class="primary" type="submit">Lọc lịch thi</button><a th:href="@{/mvc/student}">Xóa bộ lọc</a></div>
+</form>
+<section class="card" th:if="${exams != null}">
+  <div class="split"><h2>Lịch đã công bố <small th:if="${studentCode != null}" th:text="${'· ' + studentCode}"></small></h2>
+    <a th:if="${lookup and studentCode != null}" th:href="@{/mvc/student/export.pdf(mssv=${studentCode})}">Tải PDF kỳ hiện tại</a></div>
+  <p class="muted" th:if="${#lists.isEmpty(exams)}">Không có ca thi đã công bố phù hợp.</p>
+  <div class="table-wrap" th:unless="${#lists.isEmpty(exams)}"><table>
+    <thead><tr><th>Học kỳ</th><th>Môn học</th><th>Ngày / ca</th><th>Phòng</th><th>SBD / ghế</th><th>Loại đăng ký</th><th>Giám thị</th><th>Trạng thái</th></tr></thead>
+    <tbody><tr th:each="exam : ${exams}">
+      <td th:text="${exam.academicTerm}"></td><td><strong th:text="${exam.subjectCode}"></strong><br><span th:text="${exam.subjectName}"></span><br><small th:text="${exam.examFormat}"></small></td>
+      <td><strong th:text="${exam.examDate}"></strong><br><span th:text="${'Ca ' + exam.timeSlot + ' · ' + exam.timeRange}"></span></td>
+      <td><span th:text="${exam.roomCode}"></span><br><small th:text="${exam.building}"></small></td>
+      <td><span th:text="${exam.sbd}"></span><br><small th:if="${exam.seatNumber > 0}" th:text="${'Ghế ' + exam.seatNumber}"></small></td>
+      <td th:text="${exam.note}"></td><td th:text="${exam.invigilators}"></td><td th:text="${exam.status}"></td>
+    </tr></tbody>
+  </table></div>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body>
+</html>

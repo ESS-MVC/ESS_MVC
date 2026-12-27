@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xét duyệt đơn rút ca | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+
+<section class="hero"><p class="eyebrow">KHẢO THÍ</p><h1>Xét duyệt đơn rút ca</h1><p>Quản lý thay giám thị theo quy trình một chiều.</p></section>
+<p th:if="${success}" class="notice" role="status" th:text="${success}"></p>
+<form class="card filters" method="get" th:action="@{/mvc/withdrawals}">
+  <label>Khoa<input type="text" name="faculty" th:value="${param.faculty != null ? param.faculty[0] : ''}" ></label><label>Học kỳ<input type="text" name="academicTerm" th:value="${param.academicTerm != null ? param.academicTerm[0] : ''}" ></label>
+  <label>Trạng thái<select name="status">
+    <option value="ALL" th:selected="${status == 'ALL'}">Tất cả</option>
+    <option value="PENDING_PEER" th:selected="${status == 'PENDING_PEER'}">Chờ giảng viên xác nhận</option>
+    <option value="PENDING" th:selected="${status == 'PENDING'}">Chờ khảo thí xét duyệt</option>
+    <option value="APPROVED" th:selected="${status == 'APPROVED'}">Đã duyệt</option>
+    <option value="REJECTED" th:selected="${status == 'REJECTED'}">Đã từ chối</option>
+  </select></label>
+  <div class="actions"><button type="submit" class="primary">Lọc đơn</button><a th:href="@{/mvc/withdrawals}">Xóa bộ lọc</a></div>
+</form>
+<section class="card"><h2>Danh sách đơn</h2>
+  <p class="muted" th:if="${#lists.isEmpty(requests)}">Không có đơn phù hợp.</p>
+  <div class="table-wrap" th:unless="${#lists.isEmpty(requests)}"><table>
+    <thead><tr><th>Giảng viên</th><th>Khoa / học kỳ</th><th>Môn</th><th>Ngày / ca / phòng</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+    <tbody><tr th:each="item : ${requests}">
+      <td th:text="${item.lecturerName}"></td><td><span th:text="${item.faculty}"></span><br><small th:text="${item.academicTerm}"></small></td>
+      <td th:text="${item.subjectName}"></td><td th:text="${item.examDate + ' · Ca ' + item.timeSlot + ' · ' + item.roomCode}"></td>
+      <td th:text="${item.statusLabel}"></td><td><a th:href="@{/mvc/withdrawals/{id}(id=${item.id})}">Xem đơn</a></td>
+    </tr></tbody>
+  </table></div>
+</section>
+
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+</body></html>

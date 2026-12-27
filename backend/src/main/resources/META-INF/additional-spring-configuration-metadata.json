@@ -1,0 +1,83 @@
+{
+  "groups": [
+    {
+      "name": "app",
+      "description": "Application-specific configuration properties for Exam Scheduling System."
+    },
+    {
+      "name": "app.jwt",
+      "description": "JWT authentication properties."
+    },
+    {
+      "name": "app.cors",
+      "description": "CORS configuration properties."
+    },
+    {
+      "name": "app.file",
+      "description": "File upload and storage properties."
+    },
+    {
+      "name": "app.audit",
+      "description": "Audit logging configuration properties."
+    },
+    {
+      "name": "app.backup",
+      "description": "Database backup and restore CLI configuration properties."
+    }
+  ],
+  "properties": [
+    {
+      "name": "app.timezone",
+      "type": "java.lang.String",
+      "defaultValue": "Asia/Ho_Chi_Minh",
+      "description": "Default application timezone for scheduled jobs and notifications."
+    },
+    {
+      "name": "app.jwt.secret",
+      "type": "java.lang.String",
+      "description": "HMAC signing secret for JWT tokens."
+    },
+    {
+      "name": "app.jwt.expiration-ms",
+      "type": "java.lang.Long",
+      "description": "Access token expiration duration in milliseconds."
+    },
+    {
+      "name": "app.jwt.refresh-expiration-ms",
+      "type": "java.lang.Long",
+      "description": "Refresh token expiration duration in milliseconds."
+    },
+    {
+      "name": "app.cors.allowed-origins",
+      "type": "java.lang.String",
+      "description": "Comma-separated list of allowed CORS origins."
+    },
+    {
+      "name": "app.file.upload-dir",
+      "type": "java.lang.String",
+      "description": "Base directory for uploaded attachments and files."
+    },
+    {
+      "name": "app.audit.trusted-proxies",
+      "type": "java.lang.String",
+      "description": "Comma-separated list of trusted proxy IP addresses."
+    },
+    {
+      "name": "app.audit.retry-interval-ms",
+      "type": "java.lang.Long",
+      "description": "Retry interval in milliseconds for pending audit log flushes."
+    },
+    {
+      "name": "app.backup.mysqldump-path",
+      "type": "java.lang.String",
+      "defaultValue": "C:\\xampp\\mysql\\bin\\mysqldump.exe",
+      "description": "Path to the mysqldump executable used for on-demand and scheduled MySQL backups."
+    },
+    {
+      "name": "app.backup.mysql-path",
+      "type": "java.lang.String",
+      "defaultValue": "C:\\xampp\\mysql\\bin\\mysql.exe",
+      "description": "Path to the mysql CLI executable used for safe database restore operations."
+    }
+  ]
+}

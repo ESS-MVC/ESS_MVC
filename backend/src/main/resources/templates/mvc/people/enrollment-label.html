@@ -1,0 +1,3 @@
+<!DOCTYPE html><html lang="vi" xmlns:th="http://www.thymeleaf.org"><body>
+<span th:fragment="label(enrollmentType)" th:text="${enrollmentType == null ? '—' : (enrollmentType.name() == 'REGULAR' ? 'Học lần đầu' : (enrollmentType.name() == 'RETAKE' ? 'Học lại' : (enrollmentType.name() == 'ADVANCED' ? 'Học vượt' : 'Học ghép')))}"></span>
+</body></html>

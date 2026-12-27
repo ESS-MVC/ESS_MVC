@@ -1,0 +1,2156 @@
+{
+  "tier": "small",
+  "seed": 20261227,
+  "term": "2032-2033_HK1",
+  "start": "2033-01-03",
+  "end": "2033-01-10",
+  "excluded_dates": [
+    "2033-01-08",
+    "2033-01-09"
+  ],
+  "students": [
+    {
+      "id": 881000,
+      "code": "QX0000001",
+      "name": "Sinh viên Mô phỏng X0001",
+      "dob": "2008-01-01",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-CNTT K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881001,
+      "code": "QX0000002",
+      "name": "Sinh viên Mô phỏng X0002",
+      "dob": "2008-02-02",
+      "gender": "Nữ",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-TTNT K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881002,
+      "code": "QX0000003",
+      "name": "Sinh viên Mô phỏng X0003",
+      "dob": "2008-03-03",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-KTPM K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881003,
+      "code": "QX0000004",
+      "name": "Sinh viên Mô phỏng X0004",
+      "dob": "2007-04-04",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-CNTT K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881004,
+      "code": "QX0000005",
+      "name": "Sinh viên Mô phỏng X0005",
+      "dob": "2007-05-05",
+      "gender": "Nam",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-TTNT K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881005,
+      "code": "QX0000006",
+      "name": "Sinh viên Mô phỏng X0006",
+      "dob": "2007-06-06",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-KTPM K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881006,
+      "code": "QX0000007",
+      "name": "Sinh viên Mô phỏng X0007",
+      "dob": "2006-07-07",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-CNTT K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "HTTT"
+    },
+    {
+      "id": 881007,
+      "code": "QX0000008",
+      "name": "Sinh viên Mô phỏng X0008",
+      "dob": "2006-08-08",
+      "gender": "Nữ",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-TTNT K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881008,
+      "code": "QX0000009",
+      "name": "Sinh viên Mô phỏng X0009",
+      "dob": "2006-09-09",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-KTPM K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881009,
+      "code": "QX0000010",
+      "name": "Sinh viên Mô phỏng X0010",
+      "dob": "2005-10-10",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-CNTT K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "HTTT"
+    },
+    {
+      "id": 881010,
+      "code": "QX0000011",
+      "name": "Sinh viên Mô phỏng X0011",
+      "dob": "2005-11-11",
+      "gender": "Nam",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-TTNT K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881011,
+      "code": "QX0000012",
+      "name": "Sinh viên Mô phỏng X0012",
+      "dob": "2005-12-12",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-KTPM K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881012,
+      "code": "QX0000013",
+      "name": "Sinh viên Mô phỏng X0013",
+      "dob": "2008-01-13",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-CNTT K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881013,
+      "code": "QX0000014",
+      "name": "Sinh viên Mô phỏng X0014",
+      "dob": "2008-02-14",
+      "gender": "Nữ",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-TTNT K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881014,
+      "code": "QX0000015",
+      "name": "Sinh viên Mô phỏng X0015",
+      "dob": "2008-03-15",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-KTPM K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881015,
+      "code": "QX0000016",
+      "name": "Sinh viên Mô phỏng X0016",
+      "dob": "2007-04-16",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-CNTT K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881016,
+      "code": "QX0000017",
+      "name": "Sinh viên Mô phỏng X0017",
+      "dob": "2007-05-17",
+      "gender": "Nam",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-TTNT K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881017,
+      "code": "QX0000018",
+      "name": "Sinh viên Mô phỏng X0018",
+      "dob": "2007-06-18",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-KTPM K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881018,
+      "code": "QX0000019",
+      "name": "Sinh viên Mô phỏng X0019",
+      "dob": "2006-07-19",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-CNTT K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "CNPM"
+    },
+    {
+      "id": 881019,
+      "code": "QX0000020",
+      "name": "Sinh viên Mô phỏng X0020",
+      "dob": "2006-08-20",
+      "gender": "Nữ",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-TTNT K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881020,
+      "code": "QX0000021",
+      "name": "Sinh viên Mô phỏng X0021",
+      "dob": "2006-09-21",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-KTPM K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881021,
+      "code": "QX0000022",
+      "name": "Sinh viên Mô phỏng X0022",
+      "dob": "2005-10-22",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-CNTT K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "CNPM"
+    },
+    {
+      "id": 881022,
+      "code": "QX0000023",
+      "name": "Sinh viên Mô phỏng X0023",
+      "dob": "2005-11-23",
+      "gender": "Nam",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-TTNT K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881023,
+      "code": "QX0000024",
+      "name": "Sinh viên Mô phỏng X0024",
+      "dob": "2005-12-24",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-KTPM K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881024,
+      "code": "QX0000025",
+      "name": "Sinh viên Mô phỏng X0025",
+      "dob": "2008-01-25",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-CNTT K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881025,
+      "code": "QX0000026",
+      "name": "Sinh viên Mô phỏng X0026",
+      "dob": "2008-02-26",
+      "gender": "Nữ",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-TTNT K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881026,
+      "code": "QX0000027",
+      "name": "Sinh viên Mô phỏng X0027",
+      "dob": "2008-03-27",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-KTPM K49A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881027,
+      "code": "QX0000028",
+      "name": "Sinh viên Mô phỏng X0028",
+      "dob": "2007-04-01",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-CNTT K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881028,
+      "code": "QX0000029",
+      "name": "Sinh viên Mô phỏng X0029",
+      "dob": "2007-05-02",
+      "gender": "Nam",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-TTNT K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881029,
+      "code": "QX0000030",
+      "name": "Sinh viên Mô phỏng X0030",
+      "dob": "2007-06-03",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-KTPM K48A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881030,
+      "code": "QX0000031",
+      "name": "Sinh viên Mô phỏng X0031",
+      "dob": "2006-07-04",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-CNTT K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "MMT"
+    },
+    {
+      "id": 881031,
+      "code": "QX0000032",
+      "name": "Sinh viên Mô phỏng X0032",
+      "dob": "2006-08-05",
+      "gender": "Nữ",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-TTNT K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881032,
+      "code": "QX0000033",
+      "name": "Sinh viên Mô phỏng X0033",
+      "dob": "2006-09-06",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-KTPM K47A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881033,
+      "code": "QX0000034",
+      "name": "Sinh viên Mô phỏng X0034",
+      "dob": "2005-10-07",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-CNTT K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "MMT"
+    },
+    {
+      "id": 881034,
+      "code": "QX0000035",
+      "name": "Sinh viên Mô phỏng X0035",
+      "dob": "2005-11-08",
+      "gender": "Nam",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-TTNT K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881035,
+      "code": "QX0000036",
+      "name": "Sinh viên Mô phỏng X0036",
+      "dob": "2005-12-09",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-KTPM K46A",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881036,
+      "code": "QX0000037",
+      "name": "Sinh viên Mô phỏng X0037",
+      "dob": "2008-01-10",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-CNTT K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881037,
+      "code": "QX0000038",
+      "name": "Sinh viên Mô phỏng X0038",
+      "dob": "2008-02-11",
+      "gender": "Nữ",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-TTNT K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881038,
+      "code": "QX0000039",
+      "name": "Sinh viên Mô phỏng X0039",
+      "dob": "2008-03-12",
+      "gender": "Nam",
+      "cohort": 2032,
+      "academic_year": 1,
+      "class_code": "X-KTPM K49B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881039,
+      "code": "QX0000040",
+      "name": "Sinh viên Mô phỏng X0040",
+      "dob": "2007-04-13",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-CNTT K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": ""
+    },
+    {
+      "id": 881040,
+      "code": "QX0000041",
+      "name": "Sinh viên Mô phỏng X0041",
+      "dob": "2007-05-14",
+      "gender": "Nam",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-TTNT K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": ""
+    },
+    {
+      "id": 881041,
+      "code": "QX0000042",
+      "name": "Sinh viên Mô phỏng X0042",
+      "dob": "2007-06-15",
+      "gender": "Nữ",
+      "cohort": 2031,
+      "academic_year": 2,
+      "class_code": "X-KTPM K48B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": ""
+    },
+    {
+      "id": 881042,
+      "code": "QX0000043",
+      "name": "Sinh viên Mô phỏng X0043",
+      "dob": "2006-07-16",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-CNTT K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881043,
+      "code": "QX0000044",
+      "name": "Sinh viên Mô phỏng X0044",
+      "dob": "2006-08-17",
+      "gender": "Nữ",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-TTNT K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881044,
+      "code": "QX0000045",
+      "name": "Sinh viên Mô phỏng X0045",
+      "dob": "2006-09-18",
+      "gender": "Nam",
+      "cohort": 2030,
+      "academic_year": 3,
+      "class_code": "X-KTPM K47B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    },
+    {
+      "id": 881045,
+      "code": "QX0000046",
+      "name": "Sinh viên Mô phỏng X0046",
+      "dob": "2005-10-19",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-CNTT K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "CNTT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881046,
+      "code": "QX0000047",
+      "name": "Sinh viên Mô phỏng X0047",
+      "dob": "2005-11-20",
+      "gender": "Nam",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-TTNT K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "TTNT",
+      "track": "TTNT"
+    },
+    {
+      "id": 881047,
+      "code": "QX0000048",
+      "name": "Sinh viên Mô phỏng X0048",
+      "dob": "2005-12-21",
+      "gender": "Nữ",
+      "cohort": 2029,
+      "academic_year": 4,
+      "class_code": "X-KTPM K46B",
+      "faculty": "Công nghệ Thông tin",
+      "major": "KTPM",
+      "track": "CNPM"
+    }
+  ],
+  "teachers": [
+    {
+      "id": 883000,
+      "code": "QXGV001",
+      "name": "Giảng viên Mô phỏng X001",
+      "faculty_id": 1,
+      "department_id": 98100,
+      "email": "ess-mvc-synthetic-x-001@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883001,
+      "code": "QXGV002",
+      "name": "Giảng viên Mô phỏng X002",
+      "faculty_id": 1,
+      "department_id": 98101,
+      "email": "ess-mvc-synthetic-x-002@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883002,
+      "code": "QXGV003",
+      "name": "Giảng viên Mô phỏng X003",
+      "faculty_id": 1,
+      "department_id": 98102,
+      "email": "ess-mvc-synthetic-x-003@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883003,
+      "code": "QXGV004",
+      "name": "Giảng viên Mô phỏng X004",
+      "faculty_id": 1,
+      "department_id": 98103,
+      "email": "ess-mvc-synthetic-x-004@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883004,
+      "code": "QXGV005",
+      "name": "Giảng viên Mô phỏng X005",
+      "faculty_id": 1,
+      "department_id": 98100,
+      "email": "ess-mvc-synthetic-x-005@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883005,
+      "code": "QXGV006",
+      "name": "Giảng viên Mô phỏng X006",
+      "faculty_id": 1,
+      "department_id": 98101,
+      "email": "ess-mvc-synthetic-x-006@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883006,
+      "code": "QXGV007",
+      "name": "Giảng viên Mô phỏng X007",
+      "faculty_id": 1,
+      "department_id": 98102,
+      "email": "ess-mvc-synthetic-x-007@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883007,
+      "code": "QXGV008",
+      "name": "Giảng viên Mô phỏng X008",
+      "faculty_id": 1,
+      "department_id": 98103,
+      "email": "ess-mvc-synthetic-x-008@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883008,
+      "code": "QXGV009",
+      "name": "Giảng viên Mô phỏng X009",
+      "faculty_id": 1,
+      "department_id": 98100,
+      "email": "ess-mvc-synthetic-x-009@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883009,
+      "code": "QXGV010",
+      "name": "Giảng viên Mô phỏng X010",
+      "faculty_id": 1,
+      "department_id": 98101,
+      "email": "ess-mvc-synthetic-x-010@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883010,
+      "code": "QXGV011",
+      "name": "Giảng viên Mô phỏng X011",
+      "faculty_id": 1,
+      "department_id": 98102,
+      "email": "ess-mvc-synthetic-x-011@qnu.edu.vn",
+      "quota": 30
+    },
+    {
+      "id": 883011,
+      "code": "QXGV012",
+      "name": "Giảng viên Mô phỏng X012",
+      "faculty_id": 1,
+      "department_id": 98103,
+      "email": "ess-mvc-synthetic-x-012@qnu.edu.vn",
+      "quota": 30
+    }
+  ],
+  "subjects": [
+    {
+      "id": 885000,
+      "code": "QXMH001",
+      "name": "Nhập môn lập trình · Mô phỏng 01",
+      "faculty": "Công nghệ Thông tin",
+      "format": "MULTIPLE_CHOICE",
+      "room_need": "NONE",
+      "minutes": 90,
+      "dept": 98100,
+      "general": true,
+      "expected": 9
+    },
+    {
+      "id": 885001,
+      "code": "QXMH002",
+      "name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "faculty": "Công nghệ Thông tin",
+      "format": "ESSAY",
+      "room_need": "NONE",
+      "minutes": 90,
+      "dept": 98100,
+      "general": false,
+      "expected": 8
+    },
+    {
+      "id": 885002,
+      "code": "QXMH003",
+      "name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "faculty": "Công nghệ Thông tin",
+      "format": "COMPUTER_PRACTICE",
+      "room_need": "LAB",
+      "minutes": 90,
+      "dept": 98100,
+      "general": false,
+      "expected": 8
+    },
+    {
+      "id": 885003,
+      "code": "QXMH004",
+      "name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "faculty": "Công nghệ Thông tin",
+      "format": "ORAL",
+      "room_need": "LAB",
+      "minutes": 90,
+      "dept": 98100,
+      "general": false,
+      "expected": 8
+    },
+    {
+      "id": 885004,
+      "code": "QXMH005",
+      "name": "Mạng máy tính · Mô phỏng 05",
+      "faculty": "Công nghệ Thông tin",
+      "format": "MULTIPLE_CHOICE",
+      "room_need": "NONE",
+      "minutes": 90,
+      "dept": 98101,
+      "general": false,
+      "expected": 8
+    },
+    {
+      "id": 885005,
+      "code": "QXMH006",
+      "name": "Hệ điều hành · Mô phỏng 06",
+      "faculty": "Công nghệ Thông tin",
+      "format": "ESSAY",
+      "room_need": "NONE",
+      "minutes": 90,
+      "dept": 98101,
+      "general": false,
+      "expected": 9
+    },
+    {
+      "id": 885006,
+      "code": "QXMH007",
+      "name": "Phân tích thiết kế · Mô phỏng 07",
+      "faculty": "Công nghệ Thông tin",
+      "format": "COMPUTER_PRACTICE",
+      "room_need": "LAB",
+      "minutes": 90,
+      "dept": 98101,
+      "general": false,
+      "expected": 8
+    },
+    {
+      "id": 885007,
+      "code": "QXMH008",
+      "name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "faculty": "Công nghệ Thông tin",
+      "format": "ORAL",
+      "room_need": "LAB",
+      "minutes": 90,
+      "dept": 98101,
+      "general": false,
+      "expected": 8
+    }
+  ],
+  "rooms": [
+    {
+      "id": 884000,
+      "code": "QXR001",
+      "capacity": 80,
+      "type": "STANDARD",
+      "building": "Mô phỏng 1",
+      "floor": 1
+    },
+    {
+      "id": 884001,
+      "code": "QXR002",
+      "capacity": 40,
+      "type": "COMPUTER_ROOM",
+      "building": "Mô phỏng 1",
+      "floor": 2
+    },
+    {
+      "id": 884002,
+      "code": "QXR003",
+      "capacity": 60,
+      "type": "LAB",
+      "building": "Mô phỏng 1",
+      "floor": 3
+    },
+    {
+      "id": 884003,
+      "code": "QXR004",
+      "capacity": 80,
+      "type": "STANDARD",
+      "building": "Mô phỏng 1",
+      "floor": 4
+    },
+    {
+      "id": 884004,
+      "code": "QXR005",
+      "capacity": 40,
+      "type": "COMPUTER_ROOM",
+      "building": "Mô phỏng 1",
+      "floor": 1
+    },
+    {
+      "id": 884005,
+      "code": "QXR006",
+      "capacity": 60,
+      "type": "LAB",
+      "building": "Mô phỏng 1",
+      "floor": 2
+    },
+    {
+      "id": 884006,
+      "code": "QXR007",
+      "capacity": 80,
+      "type": "STANDARD",
+      "building": "Mô phỏng 1",
+      "floor": 3
+    },
+    {
+      "id": 884007,
+      "code": "QXR008",
+      "capacity": 40,
+      "type": "COMPUTER_ROOM",
+      "building": "Mô phỏng 1",
+      "floor": 4
+    }
+  ],
+  "sections": [
+    {
+      "id": 886000,
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "code": "QXMH001-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000025",
+        "QX0000001",
+        "QX0000005",
+        "QX0000029",
+        "QX0000038"
+      ],
+      "format": "MULTIPLE_CHOICE",
+      "department": 98100
+    },
+    {
+      "id": 886001,
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "code": "QXMH001-L2",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000037",
+        "QX0000013",
+        "QX0000041",
+        "QX0000017"
+      ],
+      "format": "MULTIPLE_CHOICE",
+      "department": 98100
+    },
+    {
+      "id": 886002,
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "code": "QXMH002-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000038",
+        "QX0000026",
+        "QX0000018",
+        "QX0000030"
+      ],
+      "format": "ESSAY",
+      "department": 98100
+    },
+    {
+      "id": 886003,
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "code": "QXMH002-L2",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883004,
+      "teacher": "QXGV005",
+      "students": [
+        "QX0000002",
+        "QX0000014",
+        "QX0000006",
+        "QX0000042"
+      ],
+      "format": "ESSAY",
+      "department": 98100
+    },
+    {
+      "id": 886004,
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "code": "QXMH003-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000003",
+        "QX0000039",
+        "QX0000043",
+        "QX0000007"
+      ],
+      "format": "COMPUTER_PRACTICE",
+      "department": 98100
+    },
+    {
+      "id": 886005,
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "code": "QXMH003-L2",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000027",
+        "QX0000015",
+        "QX0000031",
+        "QX0000019"
+      ],
+      "format": "COMPUTER_PRACTICE",
+      "department": 98100
+    },
+    {
+      "id": 886006,
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "code": "QXMH004-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883000,
+      "teacher": "QXGV001",
+      "students": [
+        "QX0000040",
+        "QX0000016",
+        "QX0000044",
+        "QX0000008"
+      ],
+      "format": "ORAL",
+      "department": 98100
+    },
+    {
+      "id": 886007,
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "code": "QXMH004-L2",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883004,
+      "teacher": "QXGV005",
+      "students": [
+        "QX0000028",
+        "QX0000004",
+        "QX0000032",
+        "QX0000020"
+      ],
+      "format": "ORAL",
+      "department": 98100
+    },
+    {
+      "id": 886008,
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "code": "QXMH005-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883001,
+      "teacher": "QXGV002",
+      "students": [
+        "QX0000005",
+        "QX0000041",
+        "QX0000029",
+        "QX0000017",
+        "QX0000009",
+        "QX0000033",
+        "QX0000045",
+        "QX0000021"
+      ],
+      "format": "MULTIPLE_CHOICE",
+      "department": 98101
+    },
+    {
+      "id": 886009,
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "code": "QXMH006-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883001,
+      "teacher": "QXGV002",
+      "students": [
+        "QX0000018",
+        "QX0000006",
+        "QX0000030",
+        "QX0000042",
+        "QX0000046",
+        "QX0000010",
+        "QX0000034",
+        "QX0000022",
+        "QX0000043"
+      ],
+      "format": "ESSAY",
+      "department": 98101
+    },
+    {
+      "id": 886010,
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "code": "QXMH007-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883001,
+      "teacher": "QXGV002",
+      "students": [
+        "QX0000043",
+        "QX0000031",
+        "QX0000007",
+        "QX0000019",
+        "QX0000023",
+        "QX0000035",
+        "QX0000011",
+        "QX0000047"
+      ],
+      "format": "COMPUTER_PRACTICE",
+      "department": 98101
+    },
+    {
+      "id": 886011,
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "code": "QXMH008-L1",
+      "faculty_id": 1,
+      "faculty_code": "CNTT",
+      "teacher_id": 883001,
+      "teacher": "QXGV002",
+      "students": [
+        "QX0000044",
+        "QX0000032",
+        "QX0000008",
+        "QX0000020",
+        "QX0000024",
+        "QX0000048",
+        "QX0000012",
+        "QX0000036"
+      ],
+      "format": "ORAL",
+      "department": 98101
+    }
+  ],
+  "enrollments": [
+    {
+      "student_id": 881024,
+      "student": "QX0000025",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886000,
+      "section": "QXMH001-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881000,
+      "student": "QX0000001",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886000,
+      "section": "QXMH001-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881004,
+      "student": "QX0000005",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886000,
+      "section": "QXMH001-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881028,
+      "student": "QX0000029",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886000,
+      "section": "QXMH001-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881037,
+      "student": "QX0000038",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886000,
+      "section": "QXMH001-L1",
+      "term": "2032-2033_HK1",
+      "kind": "RETAKE"
+    },
+    {
+      "student_id": 881036,
+      "student": "QX0000037",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886001,
+      "section": "QXMH001-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881012,
+      "student": "QX0000013",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886001,
+      "section": "QXMH001-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881040,
+      "student": "QX0000041",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886001,
+      "section": "QXMH001-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881016,
+      "student": "QX0000017",
+      "subject_id": 885000,
+      "subject": "QXMH001",
+      "subject_name": "Nhập môn lập trình · Mô phỏng 01",
+      "section_id": 886001,
+      "section": "QXMH001-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881037,
+      "student": "QX0000038",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886002,
+      "section": "QXMH002-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881025,
+      "student": "QX0000026",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886002,
+      "section": "QXMH002-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881017,
+      "student": "QX0000018",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886002,
+      "section": "QXMH002-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881029,
+      "student": "QX0000030",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886002,
+      "section": "QXMH002-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881001,
+      "student": "QX0000002",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886003,
+      "section": "QXMH002-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881013,
+      "student": "QX0000014",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886003,
+      "section": "QXMH002-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881005,
+      "student": "QX0000006",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886003,
+      "section": "QXMH002-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881041,
+      "student": "QX0000042",
+      "subject_id": 885001,
+      "subject": "QXMH002",
+      "subject_name": "Cấu trúc dữ liệu · Mô phỏng 02",
+      "section_id": 886003,
+      "section": "QXMH002-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881002,
+      "student": "QX0000003",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886004,
+      "section": "QXMH003-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881038,
+      "student": "QX0000039",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886004,
+      "section": "QXMH003-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881042,
+      "student": "QX0000043",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886004,
+      "section": "QXMH003-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881006,
+      "student": "QX0000007",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886004,
+      "section": "QXMH003-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881026,
+      "student": "QX0000027",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886005,
+      "section": "QXMH003-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881014,
+      "student": "QX0000015",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886005,
+      "section": "QXMH003-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881030,
+      "student": "QX0000031",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886005,
+      "section": "QXMH003-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881018,
+      "student": "QX0000019",
+      "subject_id": 885002,
+      "subject": "QXMH003",
+      "subject_name": "Lập trình hướng đối tượng · Mô phỏng 03",
+      "section_id": 886005,
+      "section": "QXMH003-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881039,
+      "student": "QX0000040",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886006,
+      "section": "QXMH004-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881015,
+      "student": "QX0000016",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886006,
+      "section": "QXMH004-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881043,
+      "student": "QX0000044",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886006,
+      "section": "QXMH004-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881007,
+      "student": "QX0000008",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886006,
+      "section": "QXMH004-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881027,
+      "student": "QX0000028",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886007,
+      "section": "QXMH004-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881003,
+      "student": "QX0000004",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886007,
+      "section": "QXMH004-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881031,
+      "student": "QX0000032",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886007,
+      "section": "QXMH004-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881019,
+      "student": "QX0000020",
+      "subject_id": 885003,
+      "subject": "QXMH004",
+      "subject_name": "Cơ sở dữ liệu · Mô phỏng 04",
+      "section_id": 886007,
+      "section": "QXMH004-L2",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881004,
+      "student": "QX0000005",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881040,
+      "student": "QX0000041",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881028,
+      "student": "QX0000029",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881016,
+      "student": "QX0000017",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881008,
+      "student": "QX0000009",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881032,
+      "student": "QX0000033",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881044,
+      "student": "QX0000045",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881020,
+      "student": "QX0000021",
+      "subject_id": 885004,
+      "subject": "QXMH005",
+      "subject_name": "Mạng máy tính · Mô phỏng 05",
+      "section_id": 886008,
+      "section": "QXMH005-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881017,
+      "student": "QX0000018",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881005,
+      "student": "QX0000006",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881029,
+      "student": "QX0000030",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881041,
+      "student": "QX0000042",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881045,
+      "student": "QX0000046",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881009,
+      "student": "QX0000010",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881033,
+      "student": "QX0000034",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881021,
+      "student": "QX0000022",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881042,
+      "student": "QX0000043",
+      "subject_id": 885005,
+      "subject": "QXMH006",
+      "subject_name": "Hệ điều hành · Mô phỏng 06",
+      "section_id": 886009,
+      "section": "QXMH006-L1",
+      "term": "2032-2033_HK1",
+      "kind": "RETAKE"
+    },
+    {
+      "student_id": 881042,
+      "student": "QX0000043",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881030,
+      "student": "QX0000031",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881006,
+      "student": "QX0000007",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881018,
+      "student": "QX0000019",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881022,
+      "student": "QX0000023",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881034,
+      "student": "QX0000035",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881010,
+      "student": "QX0000011",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881046,
+      "student": "QX0000047",
+      "subject_id": 885006,
+      "subject": "QXMH007",
+      "subject_name": "Phân tích thiết kế · Mô phỏng 07",
+      "section_id": 886010,
+      "section": "QXMH007-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881043,
+      "student": "QX0000044",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881031,
+      "student": "QX0000032",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881007,
+      "student": "QX0000008",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881019,
+      "student": "QX0000020",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881023,
+      "student": "QX0000024",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881047,
+      "student": "QX0000048",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881011,
+      "student": "QX0000012",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    },
+    {
+      "student_id": 881035,
+      "student": "QX0000036",
+      "subject_id": 885007,
+      "subject": "QXMH008",
+      "subject_name": "Phát triển ứng dụng Web · Mô phỏng 08",
+      "section_id": 886011,
+      "section": "QXMH008-L1",
+      "term": "2032-2033_HK1",
+      "kind": "REGULAR"
+    }
+  ],
+  "busy": [
+    {
+      "teacher_id": 883000,
+      "date": "2033-01-04",
+      "slot": 1,
+      "reason": "Mô phỏng lịch bận công tác"
+    },
+    {
+      "teacher_id": 883003,
+      "date": "2033-01-04",
+      "slot": 1,
+      "reason": "Mô phỏng lịch bận công tác"
+    },
+    {
+      "teacher_id": 883006,
+      "date": "2033-01-04",
+      "slot": 1,
+      "reason": "Mô phỏng lịch bận công tác"
+    },
+    {
+      "teacher_id": 883009,
+      "date": "2033-01-04",
+      "slot": 1,
+      "reason": "Mô phỏng lịch bận công tác"
+    }
+  ],
+  "blocks": [
+    {
+      "scope": "SYSTEM",
+      "target": null,
+      "start": "2033-01-03 00:00:00",
+      "end": "2033-01-03 23:59:59",
+      "reason": "Mô phỏng khóa cả ngày"
+    },
+    {
+      "scope": "FACULTY",
+      "target": 1,
+      "start": "2033-01-04 07:30:00",
+      "end": "2033-01-04 09:20:00",
+      "reason": "Mô phỏng khoa CNTT khóa ca 1"
+    },
+    {
+      "scope": "ROOM",
+      "target": 884000,
+      "start": "2033-01-10 13:00:00",
+      "end": "2033-01-10 17:30:00",
+      "reason": "Mô phỏng phòng dùng chung với khoa khác"
+    },
+    {
+      "scope": "LECTURER",
+      "target": 883000,
+      "start": "2033-01-10 09:00:00",
+      "end": "2033-01-10 11:00:00",
+      "reason": "Mô phỏng giảng viên làm nhiệm vụ liên khoa"
+    }
+  ],
+  "witness": [
+    {
+      "subject": "QXMH001",
+      "section": null,
+      "date": "2033-01-04",
+      "slot": 2,
+      "room": 884001,
+      "teachers": [
+        883000
+      ],
+      "direct": null,
+      "students": [
+        "QX0000025",
+        "QX0000001",
+        "QX0000005",
+        "QX0000029",
+        "QX0000038",
+        "QX0000037",
+        "QX0000013",
+        "QX0000041",
+        "QX0000017"
+      ]
+    },
+    {
+      "subject": "QXMH002",
+      "section": null,
+      "date": "2033-01-04",
+      "slot": 3,
+      "room": 884000,
+      "teachers": [
+        883001,
+        883002
+      ],
+      "direct": null,
+      "students": [
+        "QX0000038",
+        "QX0000026",
+        "QX0000018",
+        "QX0000030",
+        "QX0000002",
+        "QX0000014",
+        "QX0000006",
+        "QX0000042"
+      ]
+    },
+    {
+      "subject": "QXMH003",
+      "section": "QXMH003-L1",
+      "date": "2033-01-04",
+      "slot": 4,
+      "room": 884002,
+      "teachers": [
+        883000,
+        883004
+      ],
+      "direct": 883000,
+      "students": [
+        "QX0000003",
+        "QX0000039",
+        "QX0000043",
+        "QX0000007"
+      ]
+    },
+    {
+      "subject": "QXMH003",
+      "section": "QXMH003-L2",
+      "date": "2033-01-05",
+      "slot": 1,
+      "room": 884002,
+      "teachers": [
+        883000,
+        883008
+      ],
+      "direct": 883000,
+      "students": [
+        "QX0000027",
+        "QX0000015",
+        "QX0000031",
+        "QX0000019"
+      ]
+    },
+    {
+      "subject": "QXMH004",
+      "section": "QXMH004-L1",
+      "date": "2033-01-05",
+      "slot": 2,
+      "room": 884002,
+      "teachers": [
+        883000,
+        883004
+      ],
+      "direct": 883000,
+      "students": [
+        "QX0000040",
+        "QX0000016",
+        "QX0000044",
+        "QX0000008"
+      ]
+    },
+    {
+      "subject": "QXMH004",
+      "section": "QXMH004-L2",
+      "date": "2033-01-05",
+      "slot": 3,
+      "room": 884002,
+      "teachers": [
+        883004,
+        883008
+      ],
+      "direct": 883004,
+      "students": [
+        "QX0000028",
+        "QX0000004",
+        "QX0000032",
+        "QX0000020"
+      ]
+    },
+    {
+      "subject": "QXMH005",
+      "section": null,
+      "date": "2033-01-05",
+      "slot": 4,
+      "room": 884001,
+      "teachers": [
+        883003
+      ],
+      "direct": null,
+      "students": [
+        "QX0000005",
+        "QX0000041",
+        "QX0000029",
+        "QX0000017",
+        "QX0000009",
+        "QX0000033",
+        "QX0000045",
+        "QX0000021"
+      ]
+    },
+    {
+      "subject": "QXMH006",
+      "section": null,
+      "date": "2033-01-06",
+      "slot": 1,
+      "room": 884000,
+      "teachers": [
+        883005,
+        883006
+      ],
+      "direct": null,
+      "students": [
+        "QX0000018",
+        "QX0000006",
+        "QX0000030",
+        "QX0000042",
+        "QX0000046",
+        "QX0000010",
+        "QX0000034",
+        "QX0000022",
+        "QX0000043"
+      ]
+    },
+    {
+      "subject": "QXMH007",
+      "section": "QXMH007-L1",
+      "date": "2033-01-06",
+      "slot": 2,
+      "room": 884002,
+      "teachers": [
+        883001,
+        883009
+      ],
+      "direct": 883001,
+      "students": [
+        "QX0000043",
+        "QX0000031",
+        "QX0000007",
+        "QX0000019",
+        "QX0000023",
+        "QX0000035",
+        "QX0000011",
+        "QX0000047"
+      ]
+    },
+    {
+      "subject": "QXMH008",
+      "section": "QXMH008-L1",
+      "date": "2033-01-06",
+      "slot": 3,
+      "room": 884002,
+      "teachers": [
+        883001,
+        883005
+      ],
+      "direct": 883001,
+      "students": [
+        "QX0000044",
+        "QX0000032",
+        "QX0000008",
+        "QX0000020",
+        "QX0000024",
+        "QX0000048",
+        "QX0000012",
+        "QX0000036"
+      ]
+    }
+  ],
+  "counts": {
+    "students": 48,
+    "teachers": 12,
+    "subjects": 8,
+    "rooms": 8,
+    "sections": 12,
+    "registrations": 66,
+    "retake": 2,
+    "witness_sessions": 10,
+    "max_witness_duty": 4,
+    "formats": {
+      "MULTIPLE_CHOICE": 2,
+      "ESSAY": 2,
+      "COMPUTER_PRACTICE": 2,
+      "ORAL": 2
+    }
+  },
+  "room_profile": "campus",
+  "room_capacity_note": "Synthetic examples, not official QNU capacities."
+}

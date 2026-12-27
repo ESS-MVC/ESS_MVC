@@ -1,0 +1,5 @@
+# Owner-only bootstrap for ESS-MVC/ESS_MVC. Other members not invited.
+# The exact 724-file ownership matrix is .github/ess-guard/ownership.tsv.
+# Fill 3 verified member usernames in policy.json, then render full CODEOWNERS.
+# Private GitHub Free does not enforce required code-owner review.
+* @VanKhoiIT

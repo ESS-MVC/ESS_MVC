@@ -1,0 +1,27 @@
+<!doctype html><html xmlns:th="http://www.thymeleaf.org" lang="vi"><body>
+<section class="card" th:fragment="lifecycle"><h2>Vòng đời lịch thi</h2><div class="schedule-actions">
+<form th:if="${editable}" method="post" th:action="@{/mvc/schedules/{id}/submit(id=${matrix.scheduleId})}"><button class="secondary" type="submit">Gửi phê duyệt</button></form>
+<form th:if="${admin && (matrix.status == 'PENDING_APPROVAL' || matrix.status == 'PENDING')}" method="post" th:action="@{/mvc/schedules/{id}/approve(id=${matrix.scheduleId})}"><button class="secondary" type="submit">Phê duyệt</button></form>
+<form th:if="${admin && matrix.status == 'APPROVED'}" method="post" th:action="@{/mvc/schedules/{id}/publish(id=${matrix.scheduleId})}"><button class="secondary" type="submit" data-confirm="Công bố và khóa lịch thi này?">Công bố và khóa</button></form>
+</div>
+<form class="schedule-inline" th:if="${admin && !matrix.locked && (matrix.status == 'PENDING_APPROVAL' || matrix.status == 'PENDING' || matrix.status == 'APPROVED')}" method="post" th:action="@{/mvc/schedules/{id}/return-to-draft(id=${matrix.scheduleId})}"><label>Lý do trả bản nháp<input required name="reason"></label><button class="secondary" type="submit">Trả về nháp</button></form>
+<form class="schedule-inline" th:if="${matrix.locked && matrix.status == 'PUBLISHED'}" method="post" th:action="@{/mvc/schedules/{id}/unlock-request(id=${matrix.scheduleId})}"><label>Lý do mở khóa khẩn cấp<input required name="reason"></label><button class="secondary" type="submit">Yêu cầu mở khóa</button></form>
+</section>
+<details th:fragment="move" class="move-panel" th:open="${rejectedMove}"><summary>Chuyển ca bằng biểu mẫu</summary>
+<form id="schedule-move" class="schedule-fields" method="post" th:action="@{/mvc/schedules/{id}/move(id=${matrix.scheduleId})}" th:attr="data-move-url=@{/mvc/schedules/{id}/move-data(id=${matrix.scheduleId})},data-matrix-url=@{/mvc/schedules/{id}/matrix(id=${matrix.scheduleId})}">
+<label>Ca cần chuyển<select required name="sessionId"><option th:each="s : ${matrix.sessions}" th:value="${s.sessionId}" th:selected="${drag != null && drag.sessionId == s.sessionId}" th:text="|${s.subjectCode} · ${s.examDate} · ca ${s.timeSlot} · ${s.roomCode}|"></option></select></label>
+<label>Ngày đích<input type="date" required name="targetDate" th:value="${drag != null && drag.targetDate != null ? drag.targetDate : selectedDate}"></label>
+<label>Ca đích<input type="number" min="1" max="4" required name="targetTimeSlot" th:value="${drag != null && drag.targetTimeSlot >= 1 ? drag.targetTimeSlot : (slot ?: 1)}"></label>
+<label>Phòng đích<select required name="targetRoomId"><option th:each="r : ${matrix.rooms}" th:value="${r.roomId}" th:selected="${drag != null && drag.targetRoomId == r.roomId}" th:text="|${r.roomCode} · ${r.capacity} chỗ|"></option></select></label>
+<button type="submit" class="primary">Kiểm tra và chuyển ca</button>
+</form></details>
+<details id="master-export" class="card" th:fragment="master-export">
+<summary>Xuất lịch thi tổng thể - Excel / PDF</summary>
+<p>Để trống các bộ lọc để xuất toàn bộ phương án đã phê duyệt.</p>
+<form method="get" class="schedule-fields" th:action="@{/mvc/schedules/{id}/export(id=${matrix.scheduleId})}">
+<label>Khoa<input name="faculty"></label><label>Bộ môn (bộ lọc hiện có)<input name="department"></label>
+<label>Ngày thi<input type="date" name="examDate"></label><label>Ca thi<input type="number" name="timeSlot" min="1" max="4"></label>
+<label>Mã / tên môn thi<input name="subject" th:value="${subject}"></label>
+<div class="schedule-actions"><button class="secondary" name="format" value="xlsx" type="submit">Xuất Excel</button><button class="secondary" name="format" value="pdf" type="submit">Xuất PDF</button></div>
+</form></details>
+</body></html>

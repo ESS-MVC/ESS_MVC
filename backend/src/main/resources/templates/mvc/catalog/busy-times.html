@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ca bận của giảng viên | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+</head><body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<h1>Ca bận của giảng viên</h1>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<p th:if="${staff}"><a th:href="@{/mvc/catalog/lecturers}">← Danh sách giảng viên</a></p>
+<p><strong th:text="${lecturer.fullName}"></strong> · <span th:text="${lecturer.teacherCode}"></span></p>
+<form th:if="${canManageBusy}" class="card filters" method="post" th:object="${busyForm}" th:action="@{/mvc/catalog/lecturers/{id}/busy-times(id=${lecturer.id})}">
+<p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
+<label>Ngày bận <input type="date" th:field="*{busyDate}" required></label>
+<label>Ca <select th:field="*{busySlot}" required>
+<option th:each="slot : ${slots}" th:value="${slot}" th:text="|Ca ${slot}|"></option>
+</select></label>
+<label>Lý do <input th:field="*{reason}"></label><button type="submit" class="secondary">Thêm ca bận</button>
+<small>Chỉ chọn ngày và ca trong khung thi đang áp dụng. Ngày nghỉ hoặc ca tắt sẽ bị từ chối.</small>
+</form>
+<div class="card catalog-table"><table><thead><tr><th>Ngày</th><th>Ca</th><th>Lý do</th><th th:if="${canManageBusy}">Thao tác</th></tr></thead>
+<tbody><tr th:each="row : ${busyRows}"><td th:text="${row.busyDate}"></td><td th:text="${row.busySlot}"></td><td th:text="${row.reason ?: '—'}"></td>
+<td th:if="${canManageBusy}"><form method="post" th:action="@{/mvc/catalog/lecturers/{id}/busy-times/{busyId}/delete(id=${lecturer.id},busyId=${row.id})}">
+<button type="submit" class="secondary">Hủy ca bận</button></form></td></tr>
+<tr th:if="${#lists.isEmpty(busyRows)}"><td th:colspan="${canManageBusy ? 4 : 3}">Chưa đăng ký ca bận.</td></tr></tbody></table></div>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

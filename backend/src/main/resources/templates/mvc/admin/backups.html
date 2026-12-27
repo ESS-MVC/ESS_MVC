@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sao lưu và khôi phục | ESS MVC</title>
+  <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/admin.css}">
+</head>
+<body>
+<header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container admin-page">
+  <div class="hero"><p class="eyebrow">QUẢN TRỊ HỆ THỐNG</p><h1>Sao lưu và khôi phục</h1>
+    <p>Quản lý bản sao cơ sở dữ liệu của hệ thống ESS MVC này.</p></div>
+
+  <p class="notice" role="status" th:if="${success}" th:text="${success}"></p>
+  <p class="alert" role="alert" th:if="${error}" th:text="${error}"></p>
+  <p class="alert" role="status" th:if="${overview.maintenanceMode}"><strong>Đang bảo trì.</strong>
+    Không gửi thêm yêu cầu sao lưu hoặc khôi phục cho đến khi hệ thống sẵn sàng.
+    <a th:href="@{/mvc/admin/backups}">Kiểm tra lại trạng thái</a>.</p>
+
+  <section class="card" aria-labelledby="catalog-title">
+    <h2 id="catalog-title">Danh mục sao lưu <small class="muted" th:text="|(${#lists.size(overview.items)})|"></small></h2>
+    <p class="notice" role="status" th:unless="${overview.maintenanceMode}">Hệ thống sẵn sàng.</p>
+    <p class="muted">Tải xuống chỉ dành cho quản trị viên và chỉ khi tệp nằm trong kho sao lưu, đúng kích thước, SHA-256 và minh chứng an toàn trong danh mục. Bản cũ có thể lưu trữ riêng nhưng không được phục hồi trên schema khác.</p>
+    <p class="muted">Sao lưu định kỳ lúc 00:00 (giờ hệ thống). Danh mục giữ tối đa 7 bản gần nhất.</p>
+    <p th:if="${#lists.isEmpty(overview.items)}">Chưa có bản sao lưu.</p>
+    <div class="table-scroll" th:unless="${#lists.isEmpty(overview.items)}">
+      <table class="admin-table">
+        <thead><tr><th scope="col">Tệp</th><th scope="col">Thời điểm</th><th scope="col">Dung lượng</th>
+          <th scope="col">Loại / Người tạo</th><th scope="col">SHA-256 / Ghi chú</th><th scope="col">Thao tác</th></tr></thead>
+        <tbody><tr th:each="item : ${overview.items}">
+          <th scope="row" th:text="${item.fileName}"></th><td th:text="${item.createdAt}"></td>
+          <td th:text="${item.sizeLabel}"></td>
+          <td><span th:text="${item.backupType == 'SCHEDULED' ? 'Định kỳ' : item.backupType == 'MANUAL' ? 'Thủ công' : item.backupType}"></span>
+            <br><span class="muted" th:text="${item.createdBy}"></span></td>
+          <td><code class="hash" th:text="${item.sha256}"></code><p class="muted" th:if="${item.note}" th:text="${item.note}"></p></td>
+          <td><div th:unless="${overview.maintenanceMode}" class="backup-row-actions">
+            <a class="backup-download" data-backup-download="true" th:href="@{/mvc/admin/backups/{id}/download(id=${item.id})}">Tải SQL</a>
+            <a data-backup-select="true" th:href="@{/mvc/admin/backups(restoreId=${item.id})} + '#restore-selected'">Chọn khôi phục</a>
+          </div>
+            <span th:if="${overview.maintenanceMode}">Đang bảo trì</span></td>
+        </tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" th:unless="${overview.maintenanceMode}" aria-labelledby="new-backup-title">
+    <h2 id="new-backup-title">Tạo bản sao lưu</h2>
+    <form id="backup-create-form" method="post" th:action="@{/mvc/admin/backups}" data-busy-label="Đang tạo bản sao lưu. Không tải lại trang.">
+      <label for="note">Ghi chú (không bắt buộc)</label><input id="note" name="note" maxlength="500">
+      <button class="primary" type="submit">Tạo bản sao lưu</button>
+    </form>
+  </section>
+
+  <section id="restore-selected" class="card" th:if="${restoreTarget}" aria-labelledby="restore-title">
+    <h2 id="restore-title">Khôi phục bản đã chọn</h2>
+    <p><strong th:text="${restoreTarget.fileName}"></strong></p>
+    <dl class="backup-target-info"><dt>Thời điểm</dt><dd th:text="${restoreTarget.createdAt}"></dd>
+      <dt>Dung lượng</dt><dd th:text="${restoreTarget.sizeLabel}"></dd>
+      <dt>SHA-256 trong danh mục</dt><dd><code th:text="${restoreTarget.sha256}"></code></dd></dl>
+    <p class="alert">Khôi phục sẽ thay thế dữ liệu hiện tại và thu hồi phiên đăng nhập.
+      Sau khi xác minh mật khẩu, bản sao và cấu trúc dữ liệu, hệ thống tạo điểm hoàn tác trước khi ghi dữ liệu.</p>
+    <form id="backup-restore-form" method="post" th:action="@{/mvc/admin/backups/{id}/restore(id=${restoreTarget.id})}" data-busy-label="Đang xác minh, tạo điểm hoàn tác và khôi phục. Không tải lại trang.">
+      <div th:replace="~{mvc/admin/restore-credentials :: fields('catalog', ${confirmation})}"></div>
+      <button class="danger" type="submit">Xác nhận khôi phục bản đã chọn</button>
+      <a class="admin-link" th:href="@{/mvc/admin/backups}">Hủy</a>
+    </form>
+  </section>
+
+  <section class="card" th:unless="${overview.maintenanceMode}" aria-labelledby="upload-title">
+    <h2 id="upload-title">Khôi phục bằng tệp .sql</h2>
+    <p class="alert">Không nhận tệp .sql tùy ý. Hệ thống chỉ khôi phục tệp khớp SHA-256 trong danh mục,
+      cùng phiên bản cấu trúc, đã xác minh không chứa dữ liệu phiên và không chứa lịch sử Flyway.
+      Khi không đáp ứng các điều kiện này, yêu cầu bị từ chối. Dùng nút “Tải SQL” để lấy đúng tệp từ danh mục. Không chỉnh sửa nội dung tệp; thay đổi một byte sẽ làm sai mã băm.</p>
+    <p class="muted">Nếu bản sao thuộc schema cũ, cần chuyển đổi hoặc kiểm tra trong cơ sở dữ liệu cô lập, không ghi đè hệ thống đang sử dụng.</p>
+    <form id="backup-upload-form" method="post" enctype="multipart/form-data" th:action="@{/mvc/admin/backups/restore/upload}" data-busy-label="Đang tải lên, xác minh và xử lý yêu cầu khôi phục. Không tải lại trang.">
+      <label for="backup-file">Tệp .sql từ bản sao lưu đã xác minh</label>
+      <input id="backup-file" type="file" name="file" accept=".sql" required>
+      <div th:replace="~{mvc/admin/restore-credentials :: fields('upload', ${confirmation})}"></div>
+      <button class="danger" type="submit">Gửi tệp và xác nhận khôi phục</button>
+    </form>
+  </section>
+  <p id="backup-busy-status" class="notice" role="status" aria-live="polite" hidden></p>
+</main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer>
+<script th:src="@{/mvc-assets/admin-backup.js}" defer></script>
+</body></html>

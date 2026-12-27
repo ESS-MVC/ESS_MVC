@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chi tiết tài khoản | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container people"><section class="card">
+<a th:href="@{/mvc/users(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">← Danh sách tài khoản</a><h1 th:text="${user.fullName}"></h1><div th:replace="~{mvc/people/messages :: messages}"></div>
+<dl class="people-details">
+<dt>Tên đăng nhập</dt><dd th:text="${user.username}"></dd>
+<dt>Email</dt><dd th:text="${user.email}"></dd>
+<dt>Vai trò</dt><dd th:text="${roles[user.role] ?: user.role}"></dd>
+<dt>Trạng thái khóa</dt><dd th:text="${lockStatus}"></dd>
+<dt>Số lần đăng nhập sai</dt><dd th:text="${user.failedAttempts}"></dd>
+<dt>Thời điểm hết khóa tạm thời</dt><dd th:text="${user.lockedUntil ?: '—'}"></dd></dl>
+<div class="people-actions" th:if="${admin}">
+<a class="people-button" th:href="@{/mvc/users/{id}/edit(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Chỉnh sửa</a>
+<a class="people-button secondary" th:href="@{/mvc/users/{id}/reset-password(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Đặt lại mật khẩu</a>
+<form method="post" data-single-submit th:action="@{/mvc/users/{id}/lock(id=${user.id},page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">
+<input type="hidden" name="locked" th:value="${!user.locked}">
+<button class="secondary" type="submit" th:text="${user.locked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}"></button>
+</form></div></section></main>
+<footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

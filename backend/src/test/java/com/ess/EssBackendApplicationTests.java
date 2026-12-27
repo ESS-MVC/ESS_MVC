@@ -1,0 +1,12 @@
+package com.ess;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class EssBackendApplicationTests {
+
+    @Test
+    void contextLoads() {
+    }
+}
