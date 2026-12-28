@@ -539,7 +539,7 @@ class TeacherPortalServiceImplTest {
         LocalDate inMonthNotWeek = weekEnd.isBefore(monthEnd) ? weekEnd.plusDays(1) : monthStart;
 
         ExamSession inWeek = ExamSession.builder()
-                .id(1L).examDate(weekStart).timeSlot(1)
+                .id(1L).examDate(today).timeSlot(1)
                 .examSchedule(ExamSchedule.builder().status("PUBLISHED").build())
                 .subject(Subject.builder().subjectCode("S1").subjectName("M1").build())
                 .room(Room.builder().roomCode("A1").build())
@@ -562,7 +562,7 @@ class TeacherPortalServiceImplTest {
 
         assertThat(ids(teacherPortalService.getMyDuties("GV001", "WEEK", null))).containsExactly(1L);
         assertThat(ids(teacherPortalService.getMyDuties("GV001", "MONTH", null)))
-                .containsExactly(1L, 2L);
+                .containsExactlyElementsOf(inMonthNotWeek.isBefore(today) ? List.of(2L, 1L) : List.of(1L, 2L));
         assertThat(ids(teacherPortalService.getMyDuties("GV001", "ALL", inMonthNotWeek.toString())))
                 .containsExactly(2L);
         assertThat(teacherPortalService.getMyDuties("GV001", "ALL", "not-a-date")).hasSize(3);
