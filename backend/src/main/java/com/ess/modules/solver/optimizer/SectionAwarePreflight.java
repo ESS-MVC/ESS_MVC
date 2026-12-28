@@ -47,18 +47,39 @@ public class SectionAwarePreflight {
             if(roomNeed == ExamRoomPolicy.RoomNeed.CONFLICTING)
                 alerts.add(error(s.getSubjectCode(),"ROOM_REQUIREMENT","Yêu cầu phòng chưa phù hợp quy tắc campus; kiểm tra dữ liệu lịch sử.","/dashboard/subjects"));
             else if(activeRooms.stream().noneMatch(r->ExamRoomPolicy.roomMatches(roomNeed,r)))
-                alerts.add(error(s.getSubjectCode(),"ROOM_CAPACITY","Không có phòng phù hợp.","/dashboard/rooms"));
+                alerts.add(resourceError(d, "ROOM_CAPACITY", "Không có phòng phù hợp.", "/dashboard/rooms",
+                        d.students().size(), "chỗ ngồi"));
             var eligible=staff.stream().filter(req::matches).filter(i->SubjectPolicy.matchesResponsibleFaculty(s,i)).toList();
             if(SubjectPolicy.isPracticalOrOral(s)) {
                 boolean pair=eligible.stream().filter(i->d.section().teacherIds().contains(i.getId()))
                         .anyMatch(a->eligible.stream().anyMatch(b->!Objects.equals(a.getId(),b.getId())
                                 &&req.matchesPair(a,b)&&SubjectPolicy.matchesPairFaculty(s,a,b)));
-                if(!pair) alerts.add(error(s.getSubjectCode(),"DIRECT_TEACHER",
-                        "Lớp "+d.section().courseClassCode()+" không có cặp trực tiếp dạy + giám thị đủ chuyên môn.","/dashboard/course-sections"));
-            } else if(req.availableProctors(eligible)<ExamStaffingPolicy.requiredProctors(s))
-                alerts.add(error(s.getSubjectCode(),"STAFFING","Không đủ giám thị đáp ứng điều kiện đã khai báo.","/dashboard/lecturers"));
+                if(!pair) {
+                    boolean hasDirect = eligible.stream().anyMatch(i -> i.getId() != null
+                            && d.section().teacherIds().contains(i.getId()));
+                    alerts.add(resourceError(d, "DIRECT_TEACHER",
+                            "Lớp " + d.section().courseClassCode() + " không có cặp trực tiếp dạy + giám thị đủ chuyên môn.",
+                            "/dashboard/course-sections", 1,
+                            hasDirect ? "giám thị ghép cặp phù hợp" : "giảng viên trực tiếp đủ điều kiện"));
+                }
+            } else {
+                int missing = ExamStaffingPolicy.requiredProctors(s) - req.availableProctors(eligible);
+                if (missing > 0)
+                    alerts.add(resourceError(d, "STAFFING", "Không đủ giám thị đáp ứng điều kiện đã khai báo.",
+                            "/dashboard/lecturers", missing, "giám thị đủ điều kiện"));
+            }
         }
         return List.copyOf(alerts);
+    }
+
+    private BottleneckItemDTO resourceError(SectionDemandCompiler.Demand demand, String category, String message,
+                                            String route, int count, String unit) {
+        var result = error(demand.subject().getSubjectCode(), category, message, route);
+        result.setSubjectName(demand.subject().getSubjectName());
+        result.setSlotLabel("Lớp " + demand.section().courseClassCode());
+        result.setDeficitCount(count);
+        result.setDeficitUnit(unit);
+        return result;
     }
 
     private BottleneckItemDTO error(String code,String category,String message,String route) {

@@ -6,7 +6,14 @@
 <p role="status" data-selection-count></p><button type="submit" class="primary">So sánh</button></form></section>
 <p class="card" th:if="${comparison == null}">Chọn từ hai đến ba phương án để xem điểm, chi tiết SC và quyết định áp dụng.</p>
 <section class="card table-scroll" th:if="${comparison != null}"><table><thead><tr><th>Phương án</th><th>Học kỳ</th><th>Trạng thái</th><th>Điểm lưu</th><th>Vi phạm mềm</th><th>Ca kề sinh viên</th><th>Độ lệch giám thị</th><th>Sử dụng phòng</th><th>Số ngày / số ca</th><th>Chọn</th></tr></thead><tbody>
-<tr th:each="s : ${comparison.items}"><td><a th:href="@{/mvc/schedules/{id}/matrix(id=${s.scheduleId})}" th:text="|#${s.scheduleId}|"></a></td><td th:text="${s.academicTerm}"></td><td><span th:text="${s.status}"></span> <strong th:if="${s.official}">Chính thức</strong></td><td><span th:text="${s.fitnessScore}"></span><strong th:if="${s.scheduleId == comparison.bestFitnessScheduleId}" class="notice"> Tốt nhất</strong></td><td><span th:text="${s.softViolationCount}"></span><strong th:if="${s.scheduleId == comparison.lowestSoftViolationScheduleId}" class="notice"> Ít nhất</strong></td><td th:text="${s.studentConsecutiveExams}"></td><td th:text="${s.invigilatorLoadDeviation}"></td><td><span th:text="|${s.averageRoomUtilization}%|"></span><strong th:if="${s.scheduleId == comparison.bestUtilizationScheduleId}" class="notice"> Tốt nhất</strong></td><td><span th:text="|${s.totalExamDays} / ${s.totalSessions}|"></span><strong th:if="${s.scheduleId == comparison.fewestDaysScheduleId}" class="notice"> Ít ngày nhất</strong></td>
+<tr th:each="s : ${comparison.items}" th:attr="data-schedule-id=${s.scheduleId}"
+    th:with="metrics=${comparisonHighlights.get(s.scheduleId)}"><td><a th:href="@{/mvc/schedules/{id}/matrix(id=${s.scheduleId})}" th:text="|#${s.scheduleId}|"></a></td><td th:text="${s.academicTerm}"></td><td><span th:text="${s.status}"></span> <strong th:if="${s.official}">Chính thức</strong></td>
+<td th:each="key : ${comparisonMetricKeys}"
+    th:with="metric=${metrics.get(key)}" th:attr="data-metric=${key}" th:classappend="${metric.best() ? 'metric-best' : ''}">
+    <span th:text="${metric.label()}"></span><span th:if="${key == 'exam-days'}" th:text="| / ${s.totalSessions}|"></span>
+    <strong th:if="${metric.best()}" class="metric-badge" th:text="${metric.tie() ? 'Đồng hạng tốt nhất' : 'Tốt nhất'}"></strong>
+</td>
 <td><span th:if="${!officer}">Chỉ xem</span><form th:if="${officer && !s.official && s.status != 'ARCHIVED' && s.status != 'INFEASIBLE'}" method="post" th:action="@{/mvc/schedules/{id}/select(id=${s.scheduleId})}"><button class="secondary" data-confirm="Chọn phương án này và lưu trữ những phương án còn lại?" type="submit">Chọn chính thức</button></form></td></tr>
 </tbody></table></section>
+<p th:if="${comparison != null}" class="muted">Dấu —: không có dữ liệu để so sánh chỉ số. Các phương án đồng hạng cùng được đánh dấu; đề xuất tổng thể giữ nguyên tiêu chí xếp hạng.</p>
 <div th:if="${soft != null}" th:replace="~{mvc/schedule/soft-report-fragment :: report(${soft})}"></div></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

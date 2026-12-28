@@ -12,7 +12,7 @@
 <section class="hero"><p class="eyebrow">KHẢO THÍ</p><h1>Xét duyệt đơn rút ca</h1><p>Quản lý thay giám thị theo quy trình một chiều.</p></section>
 <p th:if="${success}" class="notice" role="status" th:text="${success}"></p>
 <form class="card filters" method="get" th:action="@{/mvc/withdrawals}">
-  <label>Khoa<input type="text" name="faculty" th:value="${param.faculty != null ? param.faculty[0] : ''}" ></label><label>Học kỳ<input type="text" name="academicTerm" th:value="${param.academicTerm != null ? param.academicTerm[0] : ''}" ></label>
+  <label>Khoa<input type="text" name="faculty" th:value="${param.faculty != null ? param.faculty[0] : ''}" ></label><label>Đợt thi / học kỳ<input type="text" name="academicTerm" th:value="${param.academicTerm != null ? param.academicTerm[0] : ''}" ></label>
   <label>Trạng thái<select name="status">
     <option value="ALL" th:selected="${status == 'ALL'}">Tất cả</option>
     <option value="PENDING_PEER" th:selected="${status == 'PENDING_PEER'}">Chờ giảng viên xác nhận</option>
@@ -25,15 +25,91 @@
 <section class="card"><h2>Danh sách đơn</h2>
   <p class="muted" th:if="${#lists.isEmpty(requests)}">Không có đơn phù hợp.</p>
   <div class="table-wrap" th:unless="${#lists.isEmpty(requests)}"><table>
-    <thead><tr><th>Giảng viên</th><th>Khoa / học kỳ</th><th>Môn</th><th>Ngày / ca / phòng</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+    <thead><tr><th scope="col">Mã đơn</th><th scope="col">Giảng viên gửi</th><th scope="col">Khoa / đợt thi</th>
+      <th scope="col">Ca coi thi gốc</th><th scope="col">Giảng viên tiếp nhận</th><th scope="col">Ngày gửi</th>
+      <th scope="col">Trạng thái</th><th scope="col">Chi tiết</th></tr></thead>
     <tbody><tr th:each="item : ${requests}">
+      <td th:text="${'#' + item.id}"></td>
       <td th:text="${item.lecturerName}"></td><td><span th:text="${item.faculty}"></span><br><small th:text="${item.academicTerm}"></small></td>
-      <td th:text="${item.subjectName}"></td><td th:text="${item.examDate + ' · Ca ' + item.timeSlot + ' · ' + item.roomCode}"></td>
-      <td th:text="${item.statusLabel}"></td><td><a th:href="@{/mvc/withdrawals/{id}(id=${item.id})}">Xem đơn</a></td>
+      <td><span th:text="${item.subjectName}"></span><br>
+        <small th:text="${item.examDate + ' · Ca ' + item.timeSlot + ' · ' + item.roomCode}"></small></td>
+      <td th:text="${item.assignedReplacement ?: (item.suggestedReplacement ?: 'Chưa có')}"></td>
+      <td><time th:if="${item.createdAt != null}" th:datetime="${item.createdAt}"
+                th:text="${#strings.replace(item.createdAt, 'T', ' ')}"></time>
+        <span th:unless="${item.createdAt != null}">—</span></td>
+      <td th:text="${item.statusLabel}"></td>
+      <td><a aria-haspopup="dialog" th:href="@{/mvc/withdrawals/{id}(id=${item.id})}"
+             th:attr="data-dialog-url=@{/mvc/withdrawals/{id}/dialog(id=${item.id})}">Xem đơn</a></td>
     </tr></tbody>
   </table></div>
 </section>
 
+<dialog id="withdrawal-review-dialog" aria-labelledby="withdrawal-dialog-title"
+        style="box-sizing:border-box;width:min(60rem,95vw);max-height:90vh;padding:1rem;border:1px solid #b8c6da;border-radius:12px">
+  <div class="split">
+    <h2 id="withdrawal-dialog-title">Chi tiết đơn rút ca</h2>
+    <form method="dialog"><button class="secondary" type="submit" autofocus>Đóng</button></form>
+  </div>
+  <div id="withdrawal-dialog-content"></div>
+</dialog>
+<script th:replace="~{mvc/portal/review-detail :: previewScript}"></script>
+<script>
+(() => {
+  const dialog = document.querySelector('#withdrawal-review-dialog');
+  const content = document.querySelector('#withdrawal-dialog-content');
+  if (!dialog || typeof dialog.showModal !== 'function') return;
+
+  let pending = null;
+  let disposePreview = () => {};
+  dialog.addEventListener('close', () => {
+    disposePreview();
+    disposePreview = () => {};
+    pending?.abort();
+    pending = null;
+    content.replaceChildren();
+    content.removeAttribute('aria-busy');
+  });
+
+  document.querySelectorAll('a[data-dialog-url]').forEach(link => {
+    link.addEventListener('click', async event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+          || event.defaultPrevented) return;
+      event.preventDefault();
+      disposePreview();
+      disposePreview = () => {};
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      content.textContent = 'Đang tải chi tiết…';
+      content.setAttribute('aria-busy', 'true');
+      if (!dialog.open) dialog.showModal();
+      try {
+        const response = await fetch(link.dataset.dialogUrl, {
+          credentials: 'same-origin', cache: 'no-store', signal: request.signal
+        });
+        if (!response.ok || response.redirected) throw new Error('Cannot load request details');
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const details = doc.querySelector('#withdrawal-request-detail');
+        if (!details) throw new Error('Missing request details');
+        if (pending === request && dialog.open) {
+          content.replaceChildren(document.importNode(details, true));
+          disposePreview = window.loadWithdrawalEvidencePreview(content);
+        }
+      } catch (error) {
+        if (!request.signal.aborted && pending === request) {
+          content.textContent = 'Không tải được chi tiết. ';
+          const fallback = document.createElement('a');
+          fallback.href = link.href;
+          fallback.textContent = 'Mở trang chi tiết';
+          content.append(fallback);
+        }
+      } finally {
+        if (pending === request) content.removeAttribute('aria-busy');
+      }
+    });
+  });
+})();
+</script>
 </main>
 <footer th:replace="~{mvc/fragments :: footer}"></footer>
 </body></html>

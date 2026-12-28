@@ -190,6 +190,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     .subjectCode("ALL")
                     .subjectName("Toàn bộ danh mục phòng thi")
                     .deficitCount(Math.max(1, totalDemand))
+                    .deficitUnit(totalDemand > 0 ? "chỗ ngồi dự kiến" : null)
                     .missingRooms(1)
                     .slotLabel("Toàn kỳ thi")
                     .message("Hệ thống chưa có phòng thi nào đang hoạt động để xếp lịch.")
@@ -208,6 +209,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     .subjectCode("ALL")
                     .subjectName("Đội ngũ cán bộ coi thi")
                     .deficitCount(deficit)
+                    .deficitUnit("giám thị hoạt động")
                     .slotLabel("Toàn kỳ thi")
                     .message(activeInvigilators.isEmpty()
                             ? "Không có giảng viên nào đang hoạt động để phân công coi thi."
@@ -300,6 +302,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(deficit)
+                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
                             .missingRooms((int) Math.ceil((double) deficit / avgDrawingCapacity))
                             .slotLabel("Toàn kỳ thi")
                             .message("[HC-08] Không đủ phòng vẽ (DRAWING) cho môn " + subject.getSubjectCode()
@@ -318,6 +321,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(effectiveDemand)
+                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
                             .missingRooms(missingLabRooms)
                             .slotLabel("Toàn kỳ thi")
                             .message("Không có " + labLabel + " khả dụng cho môn "
@@ -341,6 +345,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                                 .subjectCode(subject.getSubjectCode())
                                 .subjectName(subject.getSubjectName())
                                 .deficitCount(deficitSeats)
+                                .deficitUnit("chỗ ngồi")
                                 .missingRooms(missingLabRooms)
                                 .slotLabel("Cần " + neededShifts + " ca phòng máy")
                                 .message("Môn thực hành " + subject.getSubjectCode() + " thiếu " + missingLabRooms
@@ -360,6 +365,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                                 .subjectCode(subject.getSubjectCode())
                                 .subjectName(subject.getSubjectName())
                                 .deficitCount(deficitSeats)
+                                .deficitUnit("chỗ ngồi")
                                 .missingRooms(missingLabRooms)
                                 .slotLabel("Chia ít nhất " + neededShifts + " ca liên tiếp")
                                 .message("Thiếu " + missingLabRooms + " phòng máy (" + deficitSeats
@@ -383,6 +389,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(effectiveDemand)
+                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
                             .missingRooms(missingRooms)
                             .slotLabel("Toàn kỳ thi")
                             .message("Không có phòng đặc thù (LAB/COMPUTER_ROOM/AUDITORIUM) khả dụng cho môn "
@@ -399,6 +406,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(deficitSeats)
+                            .deficitUnit("chỗ ngồi")
                             .missingRooms(missingRooms)
                             .slotLabel("Toàn kỳ thi")
                             .message("Môn " + subject.getSubjectCode() + " có " + demand
@@ -418,6 +426,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                         .subjectCode(subject.getSubjectCode())
                         .subjectName(subject.getSubjectName())
                         .deficitCount(deficitSeats)
+                        .deficitUnit("chỗ ngồi")
                         .missingRooms(missingRooms)
                         .slotLabel("Toàn kỳ thi")
                         .message("Môn " + subject.getSubjectCode() + " có " + demand
@@ -467,6 +476,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(deficit)
+                            .deficitUnit("giám thị")
                             .slotLabel("Định mức " + proctorsPerRoom + " giám thị/phòng")
                             .message("Môn " + subject.getSubjectCode() + " cần " + requiredProctorsInSlot
                                     + " giám thị cùng ca nhưng toàn trường chỉ có " + activeInvigilators.size()
@@ -484,6 +494,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
                             .deficitCount(deficit)
+                            .deficitUnit("giám thị phù hợp HC-06/HC-07")
                             .slotLabel(requirement.requirementLabel())
                             .message(requirement.mismatchMessage(subject)
                                     + " Cần " + requiredProctorsInSlot + ", hiện có "
@@ -526,6 +537,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     .subjectCode("PROCTOR_QUOTA")
                     .subjectName("Tổng định mức ca coi thi giảng viên")
                     .deficitCount(deficit)
+                    .deficitUnit("lượt coi thi")
                     .slotLabel("Toàn kỳ thi")
                     .message("Tổng nhu cầu lượt coi thi (" + totalRequiredProctorSlots
                             + ") vượt tổng định mức maxDutySlots của giảng viên (" + totalDutyQuota
@@ -582,6 +594,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .examDate(session.getExamDate())
                             .slot(session.getTimeSlot())
                             .deficitCount(deficit)
+                            .deficitUnit("chỗ ngồi")
                             .missingRooms(1)
                             .slotLabel("Ca " + session.getTimeSlot() + " - " + session.getExamDate())
                             .message("Phòng " + session.getRoom().getRoomCode() + " bị quá tải "
@@ -606,6 +619,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
 
             if (availableProctors < requiredProctors) {
                 int deficit = (int) (requiredProctors - availableProctors);
+                String affected = slotSessions.stream().map(ExamSession::getSubject).filter(java.util.Objects::nonNull)
+                        .map(Subject::getSubjectCode).filter(java.util.Objects::nonNull).filter(code -> !code.isBlank())
+                        .distinct().sorted().collect(java.util.stream.Collectors.joining(", "));
                 String code = sample.getSubject() != null ? sample.getSubject().getSubjectCode() : "SLOT_" + slot;
                 String name = sample.getSubject() != null ? sample.getSubject().getSubjectName() : "Ca thi " + slot;
                 items.add(BottleneckItemDTO.builder()
@@ -616,10 +632,12 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                         .examDate(date)
                         .slot(slot)
                         .deficitCount(deficit)
+                        .deficitUnit("giám thị rảnh trong ca")
                         .slotLabel("Ca " + slot + " - " + date)
                         .message("Ca " + slot + " ngày " + date + " cần " + requiredProctors
                                 + " giám thị cho " + slotSessions.size() + " phòng nhưng chỉ có "
-                                + availableProctors + " giảng viên rảnh (thiếu " + deficit + ").")
+                                + availableProctors + " giảng viên rảnh (thiếu " + deficit + ")."
+                                + (affected.isEmpty() ? "" : " Môn bị ảnh hưởng: " + affected + "."))
                         .recommendation("Điều chuyển bớt môn sang ca khác hoặc bổ sung "
                                 + deficit + " giám thị rảnh trong khung giờ này (HC-04, HC-05).")
                         .targetRoute(focusRoute(sample, null))

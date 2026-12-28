@@ -104,11 +104,23 @@ public class InvigilatorDutyService {
 
     @Transactional(readOnly = true)
     public List<WithdrawalApprovalItemDTO> listWithdrawRequests(String faculty, String status, String academicTerm) {
+        return listWithdrawRequests(faculty, status, academicTerm, false);
+    }
+
+    /** Administrative overview includes peer-pending requests as read-only records, not approval candidates. */
+    @Transactional(readOnly = true)
+    public List<WithdrawalApprovalItemDTO> listWithdrawRequestsForReview(
+            String faculty, String status, String academicTerm) {
+        return listWithdrawRequests(faculty, status, academicTerm, true);
+    }
+
+    private List<WithdrawalApprovalItemDTO> listWithdrawRequests(
+            String faculty, String status, String academicTerm, boolean includePeerPending) {
         List<WithdrawRequest> all = withdrawRequestRepository.findAll();
         List<WithdrawalApprovalItemDTO> result = new ArrayList<>();
         for (WithdrawRequest req : all) {
             // ESS-56: đơn đang chờ giảng viên thay thế xác nhận không được vào hàng đợi duyệt của Khảo thí.
-            if ("PENDING_PEER".equalsIgnoreCase(req.getStatus())) {
+            if (!includePeerPending && "PENDING_PEER".equalsIgnoreCase(req.getStatus())) {
                 continue;
             }
             // ESS-178: nháp chỉ tồn tại trong lịch sử cá nhân của giảng viên.
@@ -137,10 +149,17 @@ public class InvigilatorDutyService {
             String suggestedName = req.getProposedSubstituteId() != null
                     ? invigilatorRepository.findById(req.getProposedSubstituteId())
                             .map(Invigilator::getFullName)
-                            .orElse(null)
+                            .orElse("GV #" + req.getProposedSubstituteId())
                     : null;
+            String assignedName = null;
+            if (req.getAssignedInvigilatorId() != null) {
+                assignedName = req.getAssignedInvigilatorId().equals(req.getProposedSubstituteId()) ? suggestedName
+                        : invigilatorRepository.findById(req.getAssignedInvigilatorId())
+                                .map(Invigilator::getFullName)
+                                .orElse("GV #" + req.getAssignedInvigilatorId());
+            }
             result.add(WithdrawalRequestMapper.toApprovalItem(
-                    req, lecturer, session, suggestedName, term, subjFaculty));
+                    req, lecturer, session, suggestedName, assignedName, term, subjFaculty));
         }
         return result;
     }
@@ -157,7 +176,7 @@ public class InvigilatorDutyService {
     }
 
     /**
-     * ESS-255: Phê duyệt đơn đổi ca & hoán đổi giảng viên trong giao dịch ACID.
+     * ESS-255: Phê duyệt đơn đổi ca & thay thế giảng viên một chiều trong giao dịch ACID.
      * Chặn cứng (HTTP 400/409) nếu GV thay thế đã hết quota max_slots, trùng lịch bận/ca thi hoặc khác Bộ môn.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)

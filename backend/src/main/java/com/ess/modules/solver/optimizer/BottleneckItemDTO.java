@@ -1,5 +1,6 @@
 package com.ess.modules.solver.optimizer;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,6 +20,9 @@ public class BottleneckItemDTO {
     private LocalDate examDate;
     private Integer slot;
     private int deficitCount;
+    /** A count can be an estimate or sentinel rather than a measured shortage. Label only known units. */
+    @JsonIgnore
+    private String deficitUnit;
     private int missingRooms;
     private String slotLabel;
     private String message;

@@ -317,7 +317,8 @@ class WithdrawalSwapFlowTest {
         ExamSession session = sessionWith(88L, LocalDate.of(2026, 12, 25), 1, gv2);
         WithdrawRequest req = WithdrawRequest.builder()
                 .id(50L).teacherId(1L).sessionId(88L).status("PENDING")
-                .proposedSubstituteId(3L).reason("Bận").build();
+                .proposedSubstituteId(3L).peerConfirmedAt(LocalDateTime.of(2026, 12, 23, 9, 0))
+                .reason("Bận").build();
         when(withdrawRequestRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(req));
         when(invigilatorRepository.findById(3L)).thenReturn(Optional.of(replacement));
         when(examSessionRepository.findById(88L)).thenReturn(Optional.of(session));
@@ -335,31 +336,33 @@ class WithdrawalSwapFlowTest {
         verify(withdrawRequestRepository, never()).save(any());
     }
 
-    @Test
-    @DisplayName("ESS-56: Đơn PENDING cũ có proposed_substitute_id nhưng chưa có peer_confirmed_at vẫn được duyệt")
-    void approve_LegacyPendingWithSubstituteWithoutPeerConfirmed_Succeeds() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(longs = {2L, 3L})
+    @DisplayName("ESS-56: Đơn PENDING cũ có nominee chưa xác nhận không thể phê duyệt hoặc thay người")
+    void approve_LegacyPendingWithSubstituteWithoutPeerConfirmed_RejectsWithoutMutation(long selectedId) {
         Invigilator original = teacher(1L, "GV001", "TS. A");
-        Invigilator replacement = teacher(2L, "GV002", "ThS. B");
         Invigilator stays = teacher(3L, "GV003", "TS. C");
         ExamSession session = sessionWith(88L, LocalDate.of(2026, 12, 25), 1, original, stays);
         WithdrawRequest legacyReq = WithdrawRequest.builder()
                 .id(50L).teacherId(1L).sessionId(88L).status("PENDING")
                 .proposedSubstituteId(2L).peerConfirmedAt(null).reason("Đơn cũ").build();
         when(withdrawRequestRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(legacyReq));
-        when(invigilatorRepository.findById(2L)).thenReturn(Optional.of(replacement));
-        when(examSessionRepository.findById(88L)).thenReturn(Optional.of(session));
-        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(original));
-        when(examSessionRepository.countByExamScheduleIdAndInvigilatorId(7L, 2L)).thenReturn(1L);
-        when(lecturerBusyTimeRepository.findAll()).thenReturn(List.of());
-        lenient().when(examSessionRepository.findByExamScheduleId(7L)).thenReturn(List.of(session));
+        String originalStatus = session.getStatus();
 
-        assertDoesNotThrow(() -> dutyService.approveWithdrawRequest(50L, 2L, "khaothi"));
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> dutyService.approveWithdrawRequest(50L, selectedId, "khaothi"));
 
-        assertEquals("APPROVED", legacyReq.getStatus());
-        assertEquals("ADJUSTED", session.getStatus());
-        assertEquals(List.of(3L, 2L), session.getInvigilators().stream().map(Invigilator::getId).toList());
-        verify(auditLogService).recordDiff(eq("APPROVE_WITHDRAW"), eq("WithdrawRequest#50"), any(), any());
-        verify(withdrawalEmailService).sendApprovalEmails(legacyReq, session, original, replacement);
+        assertEquals(409, error.getCode());
+        assertEquals("PENDING", legacyReq.getStatus());
+        assertEquals(2L, legacyReq.getProposedSubstituteId());
+        assertNull(legacyReq.getPeerConfirmedAt());
+        assertNull(legacyReq.getAssignedInvigilatorId());
+        assertNull(legacyReq.getReviewedBy());
+        assertEquals(originalStatus, session.getStatus());
+        assertEquals(List.of(1L, 3L), session.getInvigilators().stream().map(Invigilator::getId).toList());
+        verify(withdrawRequestRepository, never()).save(any());
+        verify(examSessionRepository, never()).save(any());
+        verifyNoInteractions(invigilatorRepository, auditLogService, withdrawalEmailService);
     }
 
     @Test
@@ -370,7 +373,8 @@ class WithdrawalSwapFlowTest {
         ExamSession session = sessionWith(88L, LocalDate.of(2026, 12, 25), 1, requester);
         WithdrawRequest pendingPeer = WithdrawRequest.builder()
                 .id(100L).teacherId(1L).sessionId(88L).proposedSubstituteId(2L)
-                .status("PENDING_PEER").reason("Đổi ca").build();
+                .status("PENDING_PEER").reason("Đổi ca")
+                .createdAt(LocalDateTime.of(2026, 12, 22, 8, 30)).build();
         WithdrawRequest pendingExamOfficer = WithdrawRequest.builder()
                 .id(101L).teacherId(1L).sessionId(89L).proposedSubstituteId(null)
                 .status("PENDING").reason("Rút ca").build();
@@ -384,6 +388,15 @@ class WithdrawalSwapFlowTest {
         assertEquals(101L, queue.get(0).getId());
         assertEquals("PENDING", queue.get(0).getStatus());
         assertEquals("Chờ Khảo thí duyệt", queue.get(0).getStatusLabel());
+
+        // The status remains visible to the officer without entering the approval queue.
+        when(invigilatorRepository.findById(2L)).thenReturn(Optional.of(peer));
+        when(examSessionRepository.findById(88L)).thenReturn(Optional.of(session));
+        List<WithdrawalApprovalItemDTO> waiting = dutyService.listWithdrawRequestsForReview(null, "PENDING_PEER", null);
+        assertEquals(List.of(100L), waiting.stream().map(WithdrawalApprovalItemDTO::getId).toList());
+        assertEquals("ThS. B", waiting.getFirst().getSuggestedReplacement());
+        assertEquals("2026-12-22T08:30", waiting.getFirst().getCreatedAt());
+        assertEquals("PENDING_PEER", waiting.getFirst().getStatus());
 
         when(invigilatorRepository.findByTeacherCode("GV002")).thenReturn(Optional.of(peer));
         when(withdrawRequestRepository.findSessionIdByRequestId(100L)).thenReturn(Optional.of(88L));

@@ -5,6 +5,8 @@ import com.ess.modules.constraint.service.CurrentSoftPenaltyReportService;
 import com.ess.modules.constraint.service.ExamTimeframeService;
 import com.ess.modules.room.service.RoomService;
 import com.ess.modules.schedule.dto.ScheduleRequestDTO;
+import com.ess.modules.schedule.dto.ScheduleMetricItemDTO;
+import com.ess.modules.schedule.dto.ScheduleMetricItemDTO.DisplayMetric;
 import com.ess.modules.schedule.service.ExamScheduleService;
 import com.ess.modules.schedule.service.ScheduleComparisonService;
 import com.ess.modules.schedule.service.SolverProgressService;
@@ -27,8 +29,12 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.beans.PropertyEditorSupport;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 @Controller
 @RequestMapping("/mvc/schedules")
@@ -174,6 +180,8 @@ public class ScheduleWorkbenchController {
         try {
             var result = comparison.compareSchedules(selected);
             model.addAttribute("comparison", result);
+            model.addAttribute("comparisonHighlights", comparisonHighlights(result.getItems()));
+            model.addAttribute("comparisonMetricKeys", COMPARISON_COLUMNS.stream().map(ComparisonColumn::key).toList());
             model.addAttribute("soft", softReports.report(
                     result.getItems().stream().map(item -> item.getScheduleId()).toList()));
         } catch (BusinessException ex) {
@@ -181,6 +189,54 @@ public class ScheduleWorkbenchController {
             model.addAttribute("error", ex.getMessage());
         }
         return "mvc/schedule/compare";
+    }
+
+    public record MetricHighlight(String label, boolean best, boolean tie) {}
+
+    private record ComparisonColumn(DisplayMetric metric, String key, Function<ScheduleMetricItemDTO, Number> value,
+                                    boolean higherIsBetter, String suffix) {}
+    private static final List<ComparisonColumn> COMPARISON_COLUMNS = List.of(
+            new ComparisonColumn(DisplayMetric.FITNESS, "fitness", ScheduleMetricItemDTO::getFitnessScore, true, ""),
+            new ComparisonColumn(DisplayMetric.SOFT_VIOLATIONS, "soft-violations",
+                    ScheduleMetricItemDTO::getSoftViolationCount, false, ""),
+            new ComparisonColumn(DisplayMetric.CONSECUTIVE_EXAMS, "consecutive-exams",
+                    ScheduleMetricItemDTO::getStudentConsecutiveExams, false, ""),
+            new ComparisonColumn(DisplayMetric.INVIGILATOR_DEVIATION, "invigilator-deviation",
+                    ScheduleMetricItemDTO::getInvigilatorLoadDeviation, false, ""),
+            new ComparisonColumn(DisplayMetric.ROOM_UTILIZATION, "room-utilization",
+                    ScheduleMetricItemDTO::getAverageRoomUtilization, true, "%"),
+            new ComparisonColumn(DisplayMetric.EXAM_DAYS, "exam-days",
+                    ScheduleMetricItemDTO::getTotalExamDays, false, ""));
+
+    /** Presentation-only per-metric winners, independent of selection and overall recommendation. */
+    static Map<Long, Map<String, MetricHighlight>> comparisonHighlights(List<ScheduleMetricItemDTO> items) {
+        var results = new LinkedHashMap<Long, Map<String, MetricHighlight>>();
+        for (var item : items) results.put(item.getScheduleId(), new LinkedHashMap<>());
+        for (var column : COMPARISON_COLUMNS) {
+            var values = new HashMap<Long, Number>();
+            double best = column.higherIsBetter() ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+            int winnerCount = 0;
+            for (var item : items) {
+                var unavailable = item.getUnavailableDisplayMetrics();
+                var value = column.value().apply(item);
+                if (value == null || !Double.isFinite(value.doubleValue())
+                        || (unavailable != null && unavailable.contains(column.metric()))) continue;
+                values.put(item.getScheduleId(), value);
+                if (value.doubleValue() == best) {
+                    winnerCount++;
+                } else if (column.higherIsBetter() ? value.doubleValue() > best : value.doubleValue() < best) {
+                    best = value.doubleValue();
+                    winnerCount = 1;
+                }
+            }
+            for (var item : items) {
+                var value = values.get(item.getScheduleId());
+                boolean winner = value != null && value.doubleValue() == best;
+                results.get(item.getScheduleId()).put(column.key(), new MetricHighlight(
+                        value == null ? "—" : value + column.suffix(), winner, winner && winnerCount > 1));
+            }
+        }
+        return results;
     }
 
     @PostMapping("/{scheduleId}/select")

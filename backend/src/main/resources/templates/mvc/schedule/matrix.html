@@ -21,7 +21,7 @@
 <p id="conflict-outcome"></p><p id="conflict-move-context"></p><p id="conflict-message"></p><ul id="conflict-list"></ul>
 <form method="dialog"><button type="submit" class="secondary">Đã hiểu</button></form></dialog>
 <div id="drag-feedback" role="status" aria-live="polite" hidden></div>
-<p id="matrix-source-note" class="muted">Số giám thị được đối chiếu với định biên từ danh mục môn hiện tại; không thay thế kiểm tra đủ 9 HC. Lịch sử không được tự phân loại lại.</p>
+<p id="matrix-source-note" class="muted">Cảnh báo tại ô phòng/ca đối chiếu sức chứa, định biên và bộ môn với danh mục hiện tại; không thay thế kiểm tra đủ 9 HC. Lịch sử không được tự phân loại lại.</p>
 <p th:if="${#lists.isEmpty(rows)}">Không có ca hiển thị cho ngày hoặc bộ lọc đã chọn.</p>
 <p th:if="${editable}">Kéo ca vào ô phòng/giờ đích, hoặc dùng biểu mẫu Chuyển ca phía dưới. Lịch chỉ đổi sau khi máy chủ chấp nhận.</p>
 <div class="table-scroll" th:unless="${#lists.isEmpty(rows)}"><table class="matrix">
@@ -31,11 +31,24 @@
 <article class="session-card" th:each="s : ${cell.sessions()}" th:classappend="${focusSession != null && focusSession == s.sessionId ? 'session-focus' : ''}"
          th:attr="draggable=${editable},data-session-id=${s.sessionId},data-focus=${focusSession != null && focusSession == s.sessionId},data-session-label=|${s.subjectCode} · ${s.examDate} · ca ${s.timeSlot} · ${s.roomCode}|">
 <strong th:text="${s.subjectCode}"></strong><div th:text="${s.subjectName}"></div><small th:text="|${s.studentCount}/${s.roomCapacity} SV · ${s.durationMinutes} phút|"></small>
-<th:block th:with="staff=${staffingBySession[s.sessionId]}"><div class="staffing-detail" th:if="${staff != null}" th:classappend="${staff.countMismatch() ? 'staffing-warning' : ''}">
+<div class="resource-warning" th:if="${s.roomId != null && s.studentCount > s.roomCapacity}">
+<strong>Cảnh báo: Quá tải phòng</strong>
+<span class="resource-deficit" th:text="|Thiếu ${s.studentCount - s.roomCapacity} chỗ ngồi cho ${s.subjectCode}.|"></span>
+</div>
+<th:block th:with="staff=${staffingBySession[s.sessionId]}"><div class="staffing-detail" th:if="${staff != null}">
 <strong th:text="${staff.format()}"></strong>
 <div th:if="${staff.required() != null}" th:text="|${staff.assigned()}/${staff.required()} giám thị|"></div>
 <div th:if="${staff.required() == null}" th:text="|${staff.assigned()} giám thị hiện có|"></div>
-<small th:text="${staff.rule()}"></small><small th:if="${staff.countMismatch()}">Không đúng định biên hiện hành.</small></div></th:block>
+<small th:text="${staff.rule()}"></small>
+<div th:if="${staff.hasWarning()}" class="resource-warning">
+<strong>Cảnh báo: Bố trí giám thị</strong>
+<span class="resource-deficit" th:if="${staff.missing() > 0 && staff.departmentEligible() != null}"
+      th:text="|Thiếu ${staff.missing()} giám thị phù hợp đã xác minh theo HC-07 cho ${s.subjectCode}.|"></span>
+<span class="resource-deficit" th:if="${staff.missing() > 0 && staff.departmentEligible() == null}"
+      th:text="|Thiếu ${staff.missing()} giám thị cho ${s.subjectCode}.|"></span>
+<p th:if="${staff.countMismatch()}">Không đúng định biên hiện hành (HC-04).</p>
+<p th:if="${staff.departmentWarning() != null}" th:text="${staff.departmentWarning()}"></p>
+</div></div></th:block>
 <div class="snapshot-detail" th:with="snapshot=${sessionScopeById[s.sessionId]}" th:if="${scopeInfo != null && !scopeInfo.legacy()}"><div th:if="${snapshot != null}"><div><strong>Khoa tổ chức:</strong> <span th:text="${snapshot.facultyLabel()}"></span></div><div th:if="${snapshot.sectionId() != null}"><strong>Lớp học phần:</strong> <span th:text="${snapshot.sectionLabel()}"></span></div><small th:if="${snapshot.sectionId() == null}">Không lưu ID lớp cho ca nhóm môn.</small><div class="snapshot-direct" th:if="${snapshot.directTeacherId() != null}"><strong>GV trực tiếp (snapshot):</strong> <span th:text="${snapshot.directTeacherLabel()}"></span></div><small th:if="${snapshot.sectionId() != null && snapshot.directTeacherId() == null}">Chưa lưu ID GV trực tiếp.</small><small th:if="${snapshot.departmentId() != null}" th:text="|Bộ môn snapshot #${snapshot.departmentId()}|"></small><small th:if="${snapshot.teachingRevision() != null}" th:text="|Bản phân công #${snapshot.teachingRevision()}|"></small></div><small th:if="${snapshot == null}">Không đọc được metadata snapshot của ca.</small></div><ul class="compact" th:unless="${#lists.isEmpty(s.invigilators)}"><li th:each="person : ${s.invigilators}" th:text="|${person.teacherCode} · ${person.fullName}|"></li></ul>
 <a th:if="${s.roomId != null}" th:href="@{/mvc/schedules/{id}/rooms/{room}/seating(id=${matrix.scheduleId},room=${s.roomId},sessionId=${s.sessionId})}">Danh sách / SBD</a>
 <form th:if="${editable}" method="post" th:action="@{/mvc/schedules/{id}/sessions/{sid}/delete(id=${matrix.scheduleId},sid=${s.sessionId})}"><button type="submit" class="schedule-link" data-confirm="Xóa ca thi này khỏi bản nháp?">Xóa ca</button></form>

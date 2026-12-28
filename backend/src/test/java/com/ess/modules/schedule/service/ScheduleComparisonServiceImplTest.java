@@ -5,6 +5,7 @@ import com.ess.common.exception.ResourceNotFoundException;
 import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.room.entity.Room;
 import com.ess.modules.schedule.dto.ScheduleComparisonDTO;
+import com.ess.modules.schedule.dto.ScheduleMetricItemDTO.DisplayMetric;
 import com.ess.modules.schedule.dto.SelectOfficialResultDTO;
 import com.ess.modules.schedule.entity.ExamSchedule;
 import com.ess.modules.schedule.entity.ExamSession;
@@ -180,6 +181,9 @@ class ScheduleComparisonServiceImplTest {
         assertEquals(1, result.getItems().get(0).getStudentConsecutiveExams());
         assertEquals(0, result.getItems().get(1).getStudentConsecutiveExams());
         assertEquals(1, result.getItems().get(1).getTotalExamDays());
+        assertFalse(result.getItems().get(1).getUnavailableDisplayMetrics().contains(DisplayMetric.CONSECUTIVE_EXAMS));
+        assertTrue(result.getItems().get(2).getUnavailableDisplayMetrics().contains(DisplayMetric.CONSECUTIVE_EXAMS));
+        assertFalse(result.getItems().get(2).getUnavailableDisplayMetrics().contains(DisplayMetric.INVIGILATOR_DEVIATION));
     }
 
     @Test

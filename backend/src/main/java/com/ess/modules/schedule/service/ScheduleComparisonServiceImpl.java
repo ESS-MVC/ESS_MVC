@@ -9,6 +9,7 @@ import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.schedule.dto.ScheduleComparisonDTO;
 import com.ess.modules.schedule.dto.ScheduleMetricItemDTO;
+import com.ess.modules.schedule.dto.ScheduleMetricItemDTO.DisplayMetric;
 import com.ess.modules.schedule.dto.SelectOfficialResultDTO;
 import com.ess.modules.schedule.entity.ExamSchedule;
 import com.ess.modules.schedule.entity.ExamSession;
@@ -342,7 +343,29 @@ public class ScheduleComparisonServiceImpl implements ScheduleComparisonService,
                 .averageRoomUtilization(round1(avgUtilization))
                 .totalExamDays(examDays)
                 .totalSessions(sessions.size())
+                .unavailableDisplayMetrics(unavailableDisplayMetrics(schedule, sessions, examDays))
                 .build();
+    }
+
+    // Only comparison display reads these flags. Stored scores and recommendations are unchanged.
+    private static Set<DisplayMetric> unavailableDisplayMetrics(ExamSchedule schedule, List<ExamSession> sessions,
+                                                                 int examDays) {
+        var unavailable = EnumSet.noneOf(DisplayMetric.class);
+        if (!Double.isFinite(schedule.getFitnessScore())) unavailable.add(DisplayMetric.FITNESS);
+        if (sessions.isEmpty()) unavailable.add(DisplayMetric.SOFT_VIOLATIONS);
+        if (sessions.stream().noneMatch(s -> s.getExamDate() != null && s.getRegistrations() != null
+                && s.getRegistrations().stream().anyMatch(r -> r != null && r.getMssv() != null && !r.getMssv().isBlank()))) {
+            unavailable.add(DisplayMetric.CONSECUTIVE_EXAMS);
+        }
+        if (sessions.stream().noneMatch(s -> s.getInvigilators() != null
+                && s.getInvigilators().stream().anyMatch(i -> i != null && i.getId() != null))) {
+            unavailable.add(DisplayMetric.INVIGILATOR_DEVIATION);
+        }
+        if (sessions.stream().noneMatch(s -> s.getRoom() != null && s.getRoom().getCapacity() > 0)) {
+            unavailable.add(DisplayMetric.ROOM_UTILIZATION);
+        }
+        if (examDays == 0) unavailable.add(DisplayMetric.EXAM_DAYS);
+        return Set.copyOf(unavailable);
     }
 
     private int computeSoftViolationScore(List<ExamSession> sessions, int consecutiveExams,

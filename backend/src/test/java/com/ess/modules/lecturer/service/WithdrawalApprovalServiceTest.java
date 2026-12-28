@@ -450,7 +450,7 @@ class WithdrawalApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("ESS-256: Phê duyệt hợp lệ thực hiện hoán đổi ACID gỡ GV cũ, gán GV mới & ghi Audit Log")
+    @DisplayName("ESS-256: Phê duyệt nominee đã xác nhận, thay thế một chiều ACID và ghi Audit Log")
     void approvePerformsAcidSwapAndLogsAudit() {
         Invigilator orig = Invigilator.builder().id(1L).fullName("GV Gốc").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator rep = Invigilator.builder().id(2L).fullName("GV Thay Thế").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
@@ -459,7 +459,8 @@ class WithdrawalApprovalServiceTest {
                 .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
                 .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).invigilators(new ArrayList<>(List.of(orig, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
-                .status("PENDING").proposedSubstituteId(99L).build();
+                .status("PENDING").proposedSubstituteId(2L)
+                .peerConfirmedAt(LocalDateTime.of(2026, 12, 21, 12, 0)).build();
 
         when(withdrawRequestRepository.findById(10L)).thenReturn(Optional.of(req));
         when(invigilatorRepository.findById(2L)).thenReturn(Optional.of(rep));
@@ -475,7 +476,8 @@ class WithdrawalApprovalServiceTest {
         assertEquals(List.of(3L, 2L), session.getInvigilators().stream().map(Invigilator::getId).toList());
         assertEquals("ADJUSTED", session.getStatus());
         assertEquals("APPROVED", req.getStatus());
-        assertEquals(99L, req.getProposedSubstituteId());
+        assertEquals(2L, req.getProposedSubstituteId());
+        assertEquals(LocalDateTime.of(2026, 12, 21, 12, 0), req.getPeerConfirmedAt());
         assertEquals(2L, req.getAssignedInvigilatorId());
         verify(auditLogService).recordDiff(eq("APPROVE_WITHDRAW"), eq("WithdrawRequest#10"), any(), any());
     }
@@ -525,6 +527,29 @@ class WithdrawalApprovalServiceTest {
         assertEquals("ADJUSTED", session.getStatus());
         verify(examSessionRepository).save(session);
         verify(withdrawRequestRepository).save(req);
+    }
+
+    @Test
+    void onlyConfirmedNomineeIsSuggestedAndLegacyNomineeHasNoSuggestions() {
+        var original = Invigilator.builder().id(1L).departmentId(10L).isActive(true).build();
+        var nominee = Invigilator.builder().id(2L).departmentId(20L).isActive(true).build();
+        var other = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
+        var session = ExamSession.builder().id(100L)
+                .subject(WithdrawalServiceTestFixture.writtenSubject("MULTIPLE_CHOICE"))
+                .invigilators(List.of(original)).build();
+        var request = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
+                .status("PENDING").proposedSubstituteId(2L).build();
+        when(withdrawRequestRepository.findById(10L)).thenReturn(Optional.of(request));
+
+        assertTrue(service.getEligibleReplacements(10L).isEmpty());
+        verifyNoInteractions(examSessionRepository, invigilatorRepository);
+
+        request.setPeerConfirmedAt(LocalDateTime.of(2026, 12, 21, 12, 0));
+        when(examSessionRepository.findById(100L)).thenReturn(Optional.of(session));
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(original));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(original, nominee, other));
+        assertEquals(List.of(2L), service.getEligibleReplacements(10L).stream()
+                .map(EligibleReplacementOptionDTO::getId).toList());
     }
 
     @Test

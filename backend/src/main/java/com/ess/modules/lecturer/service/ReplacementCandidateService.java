@@ -77,6 +77,10 @@ public class ReplacementCandidateService {
     public List<EligibleReplacementOptionDTO> getEligibleReplacements(Long requestId) {
         WithdrawRequest req = withdrawRequestRepository.findById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn xin rút ca với ID: " + requestId));
+        if (!"PENDING".equalsIgnoreCase(req.getStatus())
+                || !WithdrawalApprovalService.hasConsistentNominationConsent(req)) {
+            return List.of();
+        }
         ExamSession session = examSessionRepository.findById(req.getSessionId())
                 .orElseThrow(
                         () -> new ResourceNotFoundException("Không tìm thấy ca thi với ID: " + req.getSessionId()));
@@ -89,8 +93,10 @@ public class ReplacementCandidateService {
             if (Objects.equals(candidate.getId(), req.getTeacherId())) {
                 continue;
             }
-            if (com.ess.modules.solver.optimizer.SectionScheduleGuard.isSectionPolicy(session.getExamSchedule())
-                    && req.getPeerConfirmedAt() != null && !Objects.equals(req.getProposedSubstituteId(), candidate.getId())) continue;
+            if (req.getProposedSubstituteId() != null
+                    && !Objects.equals(req.getProposedSubstituteId(), candidate.getId())) {
+                continue;
+            }
             long currentDuties = countDuties(candidate.getId(), scheduleId);
             if (!isAvailableForSession(candidate, session, original, currentDuties)
                     || !matchesSubjectPolicy(session, candidate, original, req.getTeacherId())) {

@@ -22,6 +22,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
@@ -217,26 +220,42 @@ public class WithdrawalAttachmentService {
             throw new ResourceNotFoundException("Đơn xin rút ca #" + requestId + " chưa có tệp minh chứng đính kèm.");
         }
         try {
+            // Path comes only from the authorized request record, never a GET parameter.
             Path uploadRoot = evidenceStorage.uploadRoot();
             Path raw = Paths.get(rawPath);
-            Path filePath = (raw.isAbsolute() ? raw.toAbsolutePath() : uploadRoot.resolve(raw)).normalize();
-            if (!filePath.startsWith(uploadRoot) || !Files.exists(filePath)) {
-                throw new ResourceNotFoundException("Tệp minh chứng không tồn tại trên hệ thống.");
+            Path stored = (raw.isAbsolute() ? raw : uploadRoot.resolve(raw)).normalize();
+            if (!stored.startsWith(uploadRoot)) {
+                throw missingEvidence();
             }
-            byte[] content = Files.readAllBytes(filePath);
-            String mime = req.getAttachmentMimeType();
-            if (mime == null || mime.isBlank()) {
-                mime = evidenceStorage.detectRealMimeType(content);
+            Path realRoot = uploadRoot.toRealPath();
+            Path resolved = stored.toRealPath();
+            if (!resolved.startsWith(realRoot) || !Files.isRegularFile(resolved, LinkOption.NOFOLLOW_LINKS)) {
+                throw missingEvidence();
             }
-            String fileName = req.getAttachmentName() != null
-                    ? req.getAttachmentName()
-                    : filePath.getFileName().toString();
+            byte[] content;
+            try (var in = Files.newInputStream(resolved, LinkOption.NOFOLLOW_LINKS)) {
+                content = in.readNBytes((int) MAX_ATTACHMENT_BYTES + 1);
+            }
+            if (content.length > MAX_ATTACHMENT_BYTES) {
+                throw new BusinessException(HttpStatus.PAYLOAD_TOO_LARGE.value(),
+                        "Tệp minh chứng vượt quá dung lượng tối đa 5MB.");
+            }
+            String mime = evidenceStorage.detectRealMimeType(content);
+            String fileName = req.getAttachmentName();
+            if (fileName == null || fileName.isBlank() || fileName.indexOf('/') >= 0
+                    || fileName.indexOf('\\') >= 0 || fileName.chars().anyMatch(Character::isISOControl)) {
+                fileName = resolved.getFileName().toString();
+            }
             return new LoadedAttachment(content, mime != null ? mime : "application/octet-stream", fileName);
-        } catch (ResourceNotFoundException rnfe) {
-            throw rnfe;
+        } catch (InvalidPathException | NoSuchFileException ex) {
+            throw missingEvidence();
         } catch (IOException ioe) {
-            throw new BusinessException("Không thể đọc tệp minh chứng: " + ioe.getMessage());
+            throw new BusinessException("Không thể đọc tệp minh chứng.");
         }
+    }
+
+    private ResourceNotFoundException missingEvidence() {
+        return new ResourceNotFoundException("Tệp minh chứng không tồn tại trên hệ thống.");
     }
 
     private void assertAccess(WithdrawRequest req, String actorUsername, boolean isPrivileged) {

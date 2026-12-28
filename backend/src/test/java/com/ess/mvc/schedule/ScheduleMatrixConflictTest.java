@@ -106,6 +106,31 @@ class ScheduleMatrixConflictTest {
     }
 
     @Test
+    void staffingWarningReportsMissingCompatibleProctorsInTheActualCell() {
+        var first = MatrixInvigilatorDTO.builder().id(1L).departmentId(7L).build();
+        var sameDepartment = MatrixInvigilatorDTO.builder().id(2L).departmentId(7L).build();
+        var otherDepartment = MatrixInvigilatorDTO.builder().id(3L).departmentId(8L).build();
+        var session = MatrixSessionDTO.builder().invigilators(List.of(first, sameDepartment)).build();
+        var essaySubject = Subject.builder().examFormat("ESSAY").build();
+        var essay = ScheduleMatrixController.staffingView(session, essaySubject);
+        assertFalse(essay.countMismatch(), "Two people present but not a valid essay pair");
+        assertTrue(essay.hasWarning());
+        assertEquals(1, essay.missing());
+        assertTrue(essay.departmentWarning().contains("HC-07"));
+        session.setInvigilators(List.of(first, otherDepartment));
+        assertFalse(ScheduleMatrixController.staffingView(session, essaySubject).hasWarning());
+        var oralSubject = Subject.builder().examFormat("ORAL").responsibleDepartmentId(7L).build();
+        assertEquals(1, ScheduleMatrixController.staffingView(session, oralSubject).missing());
+        session.setInvigilators(List.of(first, sameDepartment));
+        assertFalse(ScheduleMatrixController.staffingView(session, oralSubject).hasWarning());
+        oralSubject.setResponsibleDepartmentId(null);
+        var unresolved = ScheduleMatrixController.staffingView(session, oralSubject);
+        assertNull(unresolved.departmentEligible());
+        assertTrue(unresolved.hasWarning());
+        assertEquals(0, unresolved.missing(), "Do not invent a number if the responsible department is unknown");
+    }
+
+    @Test
     void hcLabelsDoNotConflateStaffingSpecialRoomAndDepartmentRules() {
         assertTrue(ScheduleMatrixController.conflictTitle("HC04_INVIGILATOR_COUNT").contains("số lượng"));
         assertTrue(ScheduleMatrixController.conflictTitle("HC07_DEPARTMENT_UNRESOLVED").contains("Thiếu dữ liệu"));

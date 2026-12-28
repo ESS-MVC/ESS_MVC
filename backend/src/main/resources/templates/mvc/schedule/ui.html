@@ -6,8 +6,13 @@
 <h2>Cảnh báo điểm nghẽn</h2>
 <p th:if="${#lists.isEmpty(items)}">Không phát hiện thiếu hụt tĩnh. Các ràng buộc vẫn được kiểm tra khi sinh lịch.</p>
 <div class="table-scroll" th:unless="${#lists.isEmpty(items)}"><table><thead><tr><th>Mức độ</th><th>Môn thi / Phạm vi</th><th>Cảnh báo</th><th>Đề xuất</th><th>Vị trí</th></tr></thead><tbody>
-<tr th:each="item : ${items}"><td th:text="${item.severity}"></td><td><strong th:text="${item.subjectCode}"></strong> <span th:text="${item.subjectName}"></span><br><small th:text="${item.slotLabel}"></small></td>
-<td><span th:text="${item.message}"></span></td><td th:text="${item.recommendation}"></td>
+<tr th:each="item : ${items}"
+    th:classappend="${item.severity == 'ERROR' || item.deficitUnit != null || item.category == 'LAB_SPLIT' ? 'resource-warning' : ''}">
+<td><strong th:text="${item.severity == 'ERROR' ? 'Cảnh báo: Cần xử lý' : 'Cảnh báo: Lưu ý'}"></strong></td>
+<td><strong th:text="${item.subjectCode}"></strong> <span th:text="${item.subjectName}"></span><br><small th:text="${item.slotLabel}"></small></td>
+<td><span th:text="${item.message}"></span>
+<strong class="resource-deficit" th:if="${item.deficitCount > 0 && item.deficitUnit != null}"
+        th:text="|Thiếu ${item.deficitCount} ${item.deficitUnit}.|"></strong></td><td th:text="${item.recommendation}"></td>
 <td th:with="focus=${scheduleFocus.decode(item.targetRoute)}">
 <a th:if="${focus != null}" th:href="@{/mvc/schedules/{id}/matrix(id=${focus.scheduleId()},date=${focus.date()},slot=${focus.slot()},focusRoom=${focus.roomId()})}">Mở vị trí trên ma trận</a>
 <a th:if="${focus == null && scheduleId != null && item.examDate != null && item.slot != null}" th:href="@{/mvc/schedules/{id}/matrix(id=${scheduleId},date=${item.examDate},slot=${item.slot},subject=${item.subjectCode})}">Mở ca trên ma trận</a>

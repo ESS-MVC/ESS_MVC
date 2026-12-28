@@ -9,11 +9,14 @@ import com.ess.modules.auth.service.AuthSessionService;
 import com.ess.modules.lecturer.dto.EligibleReplacementOptionDTO;
 import com.ess.modules.lecturer.dto.WithdrawalApprovalItemDTO;
 import com.ess.modules.lecturer.service.InvigilatorDutyService;
+import com.ess.modules.lecturer.service.WithdrawalEvidenceStorage;
 import com.ess.mvc.MvcSecurityConfig;
 import com.ess.mvc.MvcSessionAuthenticationFilter;
 import com.ess.mvc.portal.WithdrawalReviewMvcController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
@@ -29,7 +32,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import javax.imageio.ImageIO;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,14 +86,14 @@ class WithdrawalApprovalControllerTest {
     void listWithdrawRequests_WhenExamOfficer_ReturnsFilteredQueue() throws Exception {
         var item = WithdrawalApprovalItemDTO.builder().id(10L).sessionId(88L)
                 .status("PENDING").statusLabel("Cho Khao thi duyet").build();
-        when(duty.listWithdrawRequests("CNTT", "PENDING", "HK1")).thenReturn(List.of(item));
+        when(duty.listWithdrawRequestsForReview("CNTT", "PENDING", "HK1")).thenReturn(List.of(item));
         mvc.perform(get("/mvc/withdrawals").session(authenticated("khaothi", "EXAM_OFFICER"))
                         .param("faculty", "CNTT").param("status", "PENDING").param("academicTerm", "HK1"))
                 .andExpect(status().isOk()).andExpect(view().name("mvc/portal/review-list"))
                 .andExpect(model().attribute("requests", contains(item)))
                 .andExpect(model().attribute("status", "PENDING"))
                 .andExpect(header().string("Cache-Control", "no-store"));
-        verify(duty).listWithdrawRequests("CNTT", "PENDING", "HK1");
+        verify(duty).listWithdrawRequestsForReview("CNTT", "PENDING", "HK1");
     }
 
     @Test
@@ -95,7 +101,7 @@ class WithdrawalApprovalControllerTest {
         var item = WithdrawalApprovalItemDTO.builder().id(10L).status("PENDING").build();
         var candidate = EligibleReplacementOptionDTO.builder()
                 .id(2L).teacherCode("GV002").fullName("Teacher B").currentDutyCount(1).build();
-        when(duty.listWithdrawRequests(null, "ALL", null)).thenReturn(List.of(item));
+        when(duty.listWithdrawRequestsForReview(null, "ALL", null)).thenReturn(List.of(item));
         when(duty.getEligibleReplacements(10L)).thenReturn(List.of(candidate));
         mvc.perform(get("/mvc/withdrawals/10").session(authenticated("khaothi", "EXAM_OFFICER")))
                 .andExpect(status().isOk()).andExpect(view().name("mvc/portal/review-detail"))
@@ -116,7 +122,7 @@ class WithdrawalApprovalControllerTest {
     @Test
     void approveOrReject_WhenAdmin_ReturnsHttp403ButCanRead() throws Exception {
         var item = WithdrawalApprovalItemDTO.builder().id(10L).status("PENDING").build();
-        when(duty.listWithdrawRequests(null, "ALL", null)).thenReturn(List.of(item));
+        when(duty.listWithdrawRequestsForReview(null, "ALL", null)).thenReturn(List.of(item));
         var admin = authenticated("admin", "ADMIN");
         mvc.perform(get("/mvc/withdrawals/10").session(admin))
                 .andExpect(status().isOk()).andExpect(model().attribute("canReview", false))
@@ -173,6 +179,74 @@ class WithdrawalApprovalControllerTest {
                 .andExpect(content().bytes(bytes)).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment;")));
+    }
+
+    @Test
+    void peerPendingDialogUsesPrivateFragmentWithoutApprovalCandidates() throws Exception {
+        var item = WithdrawalApprovalItemDTO.builder().id(10L).status("PENDING_PEER")
+                .createdAt("2026-12-20T08:30").suggestedReplacement("GV nhận").build();
+        when(duty.listWithdrawRequestsForReview(null, "ALL", null)).thenReturn(List.of(item));
+
+        mvc.perform(get("/mvc/withdrawals/10/dialog").session(authenticated("khaothi", "EXAM_OFFICER")))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/portal/review-detail :: requestDetail"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(model().attribute("requestItem", item))
+                .andExpect(model().attributeDoesNotExist("replacements"));
+
+        mvc.perform(get("/mvc/withdrawals/10/dialog").session(authenticated("GV001", "TEACHER")))
+                .andExpect(status().isForbidden());
+        verify(duty, never()).getEligibleReplacements(anyLong());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pdf", "png", "jpg"})
+    void authenticatedOwnerPreviewsOnlyDetectedSupportedTypesWithPrivateHeaders(String extension) throws Exception {
+        byte[] bytes;
+        if ("pdf".equals(extension)) {
+            bytes = "%PDF-1.4\nfixture\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+        } else {
+            var out = new ByteArrayOutputStream();
+            ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), extension, out);
+            bytes = out.toByteArray();
+        }
+        var storage = new WithdrawalEvidenceStorage();
+        String realMime = storage.detectRealMimeType(bytes);
+        when(duty.loadWithdrawAttachment(10L, "GV001", false)).thenReturn(
+                new InvigilatorDutyService.AttachmentContent(bytes, "application/octet-stream", "opaque"));
+        when(duty.detectRealMimeType(aryEq(bytes))).thenReturn(realMime);
+
+        mvc.perform(get("/mvc/withdrawals/10/evidence/preview").session(authenticated("GV001", "TEACHER")))
+                .andExpect(status().isOk()).andExpect(content().contentType(realMime))
+                .andExpect(content().bytes(bytes)).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("inline;")));
+    }
+
+    @Test
+    void previewDoesNotServeAnUnsupportedOrIncompleteFileAndDeniesNonOwners() throws Exception {
+        var storage = new WithdrawalEvidenceStorage();
+        byte[] unsupported = "plain document".getBytes(StandardCharsets.US_ASCII);
+        byte[] incomplete = "%PDF-1.4".getBytes(StandardCharsets.US_ASCII);
+        var officer = authenticated("khaothi", "EXAM_OFFICER");
+        for (byte[] bytes : List.of(unsupported, incomplete)) {
+            when(duty.loadWithdrawAttachment(10L, "khaothi", true)).thenReturn(
+                    new InvigilatorDutyService.AttachmentContent(bytes, "application/pdf", "claimed.pdf"));
+            when(duty.detectRealMimeType(aryEq(bytes))).thenReturn(storage.detectRealMimeType(bytes));
+
+            mvc.perform(get("/mvc/withdrawals/10/evidence/preview").session(officer))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().string(""));
+        }
+        doThrow(new AccessDeniedException("No ownership")).when(duty).loadWithdrawAttachment(10L, "GV001", false);
+        mvc.perform(get("/mvc/withdrawals/10/evidence/preview").session(authenticated("GV001", "TEACHER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/mvc/withdrawals/10/evidence/preview").session(authenticated("STUDENT", "STUDENT")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/mvc/withdrawals/10/evidence/preview")).andExpect(status().is3xxRedirection());
+        verify(duty, never()).loadWithdrawAttachment(eq(10L), eq("STUDENT"), anyBoolean());
     }
 
     @Test

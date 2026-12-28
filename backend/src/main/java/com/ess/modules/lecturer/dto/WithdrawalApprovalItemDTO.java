@@ -26,5 +26,10 @@ public class WithdrawalApprovalItemDTO {
     private String status;
     private String statusLabel;
     private String peerConfirmedAt;
+    private String createdAt;
+    private Long proposedSubstituteId;
+    private String assignedReplacement;
+    private String reviewNote;
+    private String reviewedBy;
 }
 

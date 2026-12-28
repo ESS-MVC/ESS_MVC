@@ -4,7 +4,13 @@
 </tbody></table></section>
 <section class="card"><h2>Trọng số ràng buộc mềm</h2><p>SC-06: ưu tiên mỗi sinh viên và mỗi lớp hành chính chỉ thi một môn mỗi ngày. Nhiều môn trong ngày vẫn được phép khi thỏa các ràng buộc cứng. Chỉ tính đăng ký REGULAR; học lại, học vượt, học ghép hoặc chưa xác định loại không tạo phạt SC-06. Không suy diễn lớp nếu thiếu khoa hoặc mã lớp.</p>
 <form th:if="${officer}" method="post" th:action="@{/mvc/constraints/soft}"><div class="schedule-fields">
-<label th:each="entry : ${softWeights}"><span th:text="${entry.key}"></span><input type="number" min="1" max="10" required th:name="${entry.key}" th:value="${entry.value}"></label>
+<div class="soft-weight-field" th:each="entry : ${softWeights}"
+     th:with="weightId=|weight-${entry.key}|,stored=${entry.value},selected=${stored == null || stored < 1 ? 1 : (stored > 10 ? 10 : stored)}">
+<label th:for="${weightId}" th:text="${entry.key}"></label>
+<input type="range" min="1" max="10" step="1" data-soft-weight th:id="${weightId}" th:name="${entry.key}" th:value="${selected}">
+<output aria-live="off" th:for="${weightId}" th:text="${selected}"></output>
+<small class="muted" th:if="${stored == null || stored < 1 || stored > 10}">Trọng số lưu trước đó không nằm trong khoảng 1–10; nếu lưu, hệ thống sẽ dùng giá trị đang hiển thị.</small>
+</div>
 </div><button class="primary" type="submit">Lưu trọng số</button></form>
 <dl th:unless="${officer}"><div th:each="entry : ${softWeights}"><dt th:text="${entry.key}"></dt><dd th:text="${entry.value}"></dd></div></dl>
 </section></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

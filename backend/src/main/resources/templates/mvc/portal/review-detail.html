@@ -12,17 +12,32 @@
 <section class="hero"><p class="eyebrow">KHẢO THÍ</p><h1 th:text="${'Đơn xin rút ca #' + requestItem.id}"></h1>
   <a th:href="@{/mvc/withdrawals}">Quay lại danh sách đơn</a>
 </section>
+<div id="withdrawal-request-detail" th:fragment="requestDetail">
 <section class="card">
-  <h2 th:text="${requestItem.subjectName}"></h2><div class="tag" th:text="${requestItem.statusLabel}"></div>
+  <h2 th:text="${'Đơn #' + requestItem.id + ' · ' + requestItem.subjectName}"></h2><div class="tag" th:text="${requestItem.statusLabel}"></div>
   <dl class="facts">
     <div><dt>Giảng viên xin rút</dt><dd th:text="${requestItem.lecturerName}"></dd></div>
     <div><dt>Ca thi</dt><dd th:text="${requestItem.examDate + ' · Ca ' + requestItem.timeSlot + ' · ' + requestItem.roomCode}"></dd></div>
     <div><dt>Khoa / học kỳ</dt><dd th:text="${requestItem.faculty + ' · ' + requestItem.academicTerm}"></dd></div>
+    <div><dt>Ngày gửi</dt><dd th:text="${requestItem.createdAt != null ? #strings.replace(requestItem.createdAt, 'T', ' ') : '—'}"></dd></div>
     <div><dt>Người được đề xuất</dt><dd th:text="${requestItem.suggestedReplacement ?: 'Không đề xuất'}"></dd></div>
+    <div th:if="${requestItem.assignedReplacement != null}"><dt>Giảng viên đã phân công</dt><dd th:text="${requestItem.assignedReplacement}"></dd></div>
     <div><dt>Xác nhận đồng ý</dt><dd th:text="${requestItem.peerConfirmedAt ?: 'Chưa có xác nhận'}"></dd></div>
     <div><dt>Lý do</dt><dd th:text="${requestItem.reason}"></dd></div>
+    <div th:if="${requestItem.reviewedBy != null}"><dt>Người xét duyệt</dt><dd th:text="${requestItem.reviewedBy}"></dd></div>
+    <div th:if="${requestItem.reviewNote != null}"><dt>Ghi chú xét duyệt</dt><dd th:text="${requestItem.reviewNote}"></dd></div>
   </dl>
-  <a th:if="${requestItem.evidenceUrl != null}" th:href="@{/mvc/withdrawals/{id}/evidence(id=${requestItem.id})}">Tải tệp minh chứng</a>
+  <div th:if="${requestItem.evidenceUrl != null}">
+    <h3>Minh chứng</h3>
+    <p id="withdrawal-preview-status" role="status">Đang tải minh chứng…</p>
+    <iframe id="withdrawal-evidence-preview" title="Xem trước tệp minh chứng PDF, PNG hoặc JPG" hidden
+            th:attr="data-preview-url=@{/mvc/withdrawals/{id}/evidence/preview(id=${requestItem.id})}"
+            referrerpolicy="no-referrer" style="box-sizing:border-box;width:100%;height:clamp(15rem,50vh,34rem);border:1px solid #b8c6da"></iframe>
+    <noscript><p><a th:href="@{/mvc/withdrawals/{id}/evidence/preview(id=${requestItem.id})}"
+                       target="_blank" rel="noopener noreferrer">Mở minh chứng trong thẻ mới</a></p></noscript>
+    <p><a th:href="@{/mvc/withdrawals/{id}/evidence(id=${requestItem.id})}">Tải tệp minh chứng</a></p>
+  </div>
+  <p th:unless="${requestItem.evidenceUrl != null}" class="muted">Đơn chưa có minh chứng đính kèm.</p>
 </section>
 <section class="card" th:if="${requestItem.status == 'PENDING_PEER'}">
   <h2>Đang chờ người được đề xuất</h2><p>Khảo thí chỉ xử lý sau khi giảng viên thay thế đồng ý.</p>
@@ -30,7 +45,12 @@
 <section class="card" th:if="${requestItem.status == 'PENDING' and canReview}">
   <h2>Quyết định của khảo thí</h2>
   <p>Danh sách chỉ có người đáp ứng điều kiện hiện tại. Hệ thống kiểm tra lại điều kiện trước khi ghi nhận quyết định.</p>
-  <p class="muted" th:if="${#lists.isEmpty(replacements)}">Không còn giảng viên thay thế phù hợp để duyệt.</p>
+  <p class="muted" th:if="${requestItem.proposedSubstituteId != null and requestItem.peerConfirmedAt == null}">
+    Người được đề xuất chưa có xác nhận hợp lệ. Không thể phê duyệt hoặc chọn người thay thế khác.
+  </p>
+  <p class="muted" th:if="${#lists.isEmpty(replacements) and (requestItem.proposedSubstituteId == null or requestItem.peerConfirmedAt != null)}">
+    Không còn giảng viên thay thế phù hợp để duyệt.
+  </p>
   <div class="decision">
     <form th:unless="${#lists.isEmpty(replacements)}" method="post" th:action="@{/mvc/withdrawals/{id}/approve(id=${requestItem.id})}">
       <label>Giảng viên thay thế<select name="replacementInvigilatorId" required><option value="">Chọn giảng viên</option>
@@ -44,7 +64,62 @@
     </form>
   </div>
 </section>
+</div>
 
+<script th:fragment="previewScript">
+(() => {
+  // The HTTP endpoint remains unframeable, even by this application. After
+  // authorization, render only validated document bytes in this same-origin page.
+  function loadWithdrawalEvidencePreview(container) {
+    const frame = container.querySelector('#withdrawal-evidence-preview');
+    const status = container.querySelector('#withdrawal-preview-status');
+    if (!frame || !status) return () => {};
+
+    const allowed = new Set(['application/pdf', 'image/png', 'image/jpeg']);
+    const request = new AbortController();
+    let objectUrl = null;
+    const dispose = () => {
+      request.abort();
+      frame.removeAttribute('src');
+      frame.hidden = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      window.removeEventListener('pagehide', dispose);
+    };
+    window.addEventListener('pagehide', dispose, { once: true });
+
+    (async () => {
+      try {
+        const url = new URL(frame.dataset.previewUrl, window.location.href);
+        if (url.origin !== window.location.origin) throw new Error('Unexpected origin');
+        const response = await fetch(url, {
+          credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal
+        });
+        const type = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+        if (!response.ok || !allowed.has(type)) throw new Error('Invalid preview response');
+        const file = await response.blob();
+        if (file.size === 0 || file.size > 5 * 1024 * 1024) throw new Error('Invalid preview size');
+        if (request.signal.aborted || !frame.isConnected) return;
+        objectUrl = URL.createObjectURL(new Blob([file], { type }));
+        frame.src = objectUrl;
+        frame.hidden = false;
+        status.textContent = 'Minh chứng đã tải để xem trước.';
+      } catch (error) {
+        if (!request.signal.aborted) {
+          status.textContent = 'Không thể xem trước minh chứng. Vui lòng tải tệp xuống nếu được phép.';
+        }
+      }
+    })();
+    return dispose;
+  }
+
+  window.loadWithdrawalEvidencePreview = loadWithdrawalEvidencePreview;
+  const detail = document.querySelector('#withdrawal-request-detail');
+  if (detail) loadWithdrawalEvidencePreview(detail);
+})();
+</script>
 </main>
 <footer th:replace="~{mvc/fragments :: footer}"></footer>
 </body></html>

@@ -70,6 +70,23 @@ class WithdrawalApprovalRosterRegressionTest {
     }
 
     @Test
+    void v2ApprovalWithoutSectionMutationGuardFailsClosed() {
+        Fixture f = fixture(List.of(1L, 2L));
+        f.session.getExamSchedule().setPolicyVersion(2);
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> f.service.approve(20L, 9L, "officer"));
+        assertEquals(409, ex.getCode());
+        assertEquals(List.of(1L, 2L), f.session.getInvigilators().stream().map(Invigilator::getId).toList());
+        assertEquals("SCHEDULED", f.session.getStatus());
+        assertEquals("PENDING", f.request.getStatus());
+        assertNull(f.request.getAssignedInvigilatorId());
+        assertNull(f.request.getReviewedBy());
+        verify(f.sessions, never()).save(any());
+        verify(f.requests, never()).save(any());
+        verifyNoInteractions(f.audit, f.mail);
+    }
+
+    @Test
     void selectingTheOtherAlreadyAssignedProctorLeavesTheValidPairIntact() {
         assertRejected(List.of(1L, 9L));
     }

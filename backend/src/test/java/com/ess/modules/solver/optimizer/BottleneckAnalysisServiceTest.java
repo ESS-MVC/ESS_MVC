@@ -551,6 +551,8 @@ class BottleneckAnalysisServiceTest {
         assertEquals("/dashboard/schedule-matrix?scheduleId=44&focusDate=2026-12-15&focusSlot=2", slotErr.getTargetRoute());
         assertEquals(BottleneckAnalysisService.SEVERITY_ERROR, slotErr.getSeverity());
         assertEquals(2, slotErr.getDeficitCount());
+        assertEquals("giám thị rảnh trong ca", slotErr.getDeficitUnit());
+        assertTrue(slotErr.getMessage().contains("Môn bị ảnh hưởng: IT101"));
     }
 
     @Test
@@ -587,6 +589,7 @@ class BottleneckAnalysisServiceTest {
         assertEquals(BottleneckAnalysisService.SEVERITY_ERROR, overflow.getSeverity());
         assertEquals("MATH1", overflow.getSubjectCode());
         assertEquals(2, overflow.getDeficitCount());
+        assertEquals("chỗ ngồi", overflow.getDeficitUnit());
     }
 
     @Test

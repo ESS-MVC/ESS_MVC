@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,6 +20,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Objects;
 
 @Controller
@@ -34,7 +36,7 @@ public class WithdrawalReviewMvcController {
             @RequestParam(required = false) String academicTerm,
             Model model, HttpServletResponse response) {
         PortalResponses.privatePage(response);
-        model.addAttribute("requests", service.listWithdrawRequests(faculty, status, academicTerm));
+        model.addAttribute("requests", service.listWithdrawRequestsForReview(faculty, status, academicTerm));
         model.addAttribute("status", status);
         return "mvc/portal/review-list";
     }
@@ -42,7 +44,19 @@ public class WithdrawalReviewMvcController {
     @GetMapping("/{id}")
     public String detail(@PathVariable Long id, Authentication actor, Model model, HttpServletResponse response) {
         PortalResponses.privatePage(response);
-        var item = service.listWithdrawRequests(null, "ALL", null).stream()
+        populateDetail(id, actor, model);
+        return "mvc/portal/review-detail";
+    }
+
+    @GetMapping("/{id}/dialog")
+    public String dialog(@PathVariable Long id, Authentication actor, Model model, HttpServletResponse response) {
+        PortalResponses.privatePage(response);
+        populateDetail(id, actor, model);
+        return "mvc/portal/review-detail :: requestDetail";
+    }
+
+    private void populateDetail(Long id, Authentication actor, Model model) {
+        var item = service.listWithdrawRequestsForReview(null, "ALL", null).stream()
                 .filter(r -> Objects.equals(r.getId(), id))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn xin rút ca."));
@@ -52,7 +66,6 @@ public class WithdrawalReviewMvcController {
         if (canReview && "PENDING".equalsIgnoreCase(item.getStatus())) {
             model.addAttribute("replacements", service.getEligibleReplacements(id));
         }
-        return "mvc/portal/review-detail";
     }
 
     @PostMapping("/{id}/approve")
@@ -85,6 +98,60 @@ public class WithdrawalReviewMvcController {
                         .filename(content.fileName(), StandardCharsets.UTF_8).build().toString())
                 .contentType(MediaType.parseMediaType(content.mimeType()))
                 .body(content.bytes());
+    }
+
+    @GetMapping("/{id}/evidence/preview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER', 'TEACHER')")
+    public ResponseEntity<byte[]> previewEvidence(@PathVariable Long id, Authentication actor) {
+        boolean privileged = actor.getAuthorities().stream().anyMatch(a ->
+                "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_OFFICER".equals(a.getAuthority()));
+        var content = service.loadWithdrawAttachment(id, actor.getName(), privileged);
+        // Determine the type from the bytes, never the uploaded filename or a stored MIME claim.
+        byte[] bytes = content.bytes();
+        var detectedMime = service.detectRealMimeType(bytes);
+        String extension = previewExtension(detectedMime, bytes);
+        if (extension == null) {
+            return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                    .cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("X-Frame-Options", "DENY")
+                .header("Cross-Origin-Resource-Policy", "same-origin")
+                .header("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename("minh-chung-" + id + extension, StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType(detectedMime))
+                .body(bytes);
+    }
+
+    /** Type allowlist plus basic end markers; the browser's isolated viewers parse the document. */
+    private static String previewExtension(String mime, byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        return switch (Objects.toString(mime, "")) {
+            case "application/pdf" -> completePdfTail(bytes) ? ".pdf" : null;
+            case "image/png" -> endsWith(bytes,
+                    new byte[]{0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82}) ? ".png" : null;
+            case "image/jpeg" -> endsWith(bytes, new byte[]{(byte) 0xFF, (byte) 0xD9}) ? ".jpg" : null;
+            default -> null;
+        };
+    }
+
+    private static boolean completePdfTail(byte[] bytes) {
+        int end = bytes.length;
+        while (end > 0 && (bytes[end - 1] == 0 || bytes[end - 1] == ' ' || bytes[end - 1] == '\t'
+                || bytes[end - 1] == '\r' || bytes[end - 1] == '\n' || bytes[end - 1] == '\f')) {
+            end--;
+        }
+        byte[] marker = "%%EOF".getBytes(StandardCharsets.US_ASCII);
+        return end > marker.length && Arrays.equals(bytes, end - marker.length, end, marker, 0, marker.length);
+    }
+
+    private static boolean endsWith(byte[] bytes, byte[] suffix) {
+        return bytes.length > suffix.length
+                && Arrays.equals(bytes, bytes.length - suffix.length, bytes.length, suffix, 0, suffix.length);
     }
 
     @PostMapping(value = "/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

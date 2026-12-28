@@ -1,4 +1,12 @@
 (() => {
+  for (const slider of document.querySelectorAll('input[data-soft-weight]')) {
+    const output = slider.closest('.soft-weight-field')?.querySelector('output');
+    const sync = () => { if (output) output.value = slider.value; };
+    slider.addEventListener('input', sync);
+    window.addEventListener('pageshow', sync);
+    sync();
+  }
+
   const pending = document.querySelector('[data-poll="true"]');
   if (pending) {
     const refresh = () => { if (document.visibilityState === 'visible') window.location.reload(); };

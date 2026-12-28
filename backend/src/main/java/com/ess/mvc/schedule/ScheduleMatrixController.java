@@ -6,6 +6,8 @@ import com.ess.modules.schedule.service.ExamScheduleService;
 import com.ess.modules.schedule.service.ScheduleEditPolicy;
 import com.ess.modules.solver.validator.Conflict;
 import com.ess.modules.constraint.service.ExamStaffingPolicy;
+import com.ess.modules.constraint.service.Hc07DepartmentPolicy;
+import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.lecturer.service.SubjectPolicy;
 import com.ess.modules.student.entity.Subject;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,6 +37,7 @@ public class ScheduleMatrixController {
     private final ScheduleEditPolicy editPolicy;
     @org.springframework.beans.factory.annotation.Autowired private ScheduleSnapshotPresentation snapshotPresentation;
     private final ScheduleMatrixReadService matrixRead;
+    private static final Hc07DepartmentPolicy HC07 = new Hc07DepartmentPolicy();
 
     @InitBinder("drag")
     void bindMove(WebDataBinder binder) {
@@ -197,7 +200,8 @@ public class ScheduleMatrixController {
         long assigned = session.getInvigilators() == null ? 0 : session.getInvigilators().stream()
                 .filter(Objects::nonNull).map(MatrixInvigilatorDTO::getId).filter(Objects::nonNull).distinct().count();
         if (subject == null || ExamStaffingPolicy.hasUnspecifiedFormat(subject))
-            return new StaffingView(assigned, listed, null, "Chưa xác định hình thức thi", "Chưa đủ dữ liệu để xác minh định biên.");
+            return new StaffingView(assigned, listed, null, "Chưa xác định hình thức thi",
+                    "Chưa đủ dữ liệu để xác minh định biên.", null, null);
         String normalized = SubjectPolicy.parseExamFormat(subject.getExamFormat());
         String format = SubjectPolicy.isPracticalOrOral(subject) && (normalized == null || "THEORY".equals(normalized)) ? "Thực hành/vấn đáp (phân loại hiện hành)"
                 : SubjectPolicy.displayExamFormat(normalized);
@@ -206,7 +210,25 @@ public class ScheduleMatrixController {
             case "ESSAY" -> "2 giám thị khác bộ môn";
             default -> SubjectPolicy.isPracticalOrOral(subject) ? "2 giám thị thuộc bộ môn phụ trách" : "Theo quy tắc hiện hành";
         };
-        return new StaffingView(assigned, listed, ExamStaffingPolicy.requiredProctors(subject), format, rule);
+        var department = HC07.resolve(subject);
+        Long departmentEligible = null;
+        String departmentWarning = null;
+        if (department.unresolved()) {
+            departmentWarning = "Chưa xác minh bộ môn phụ trách (HC-07).";
+        } else if (department.applies()) {
+            var people = session.getInvigilators() == null ? List.<MatrixInvigilatorDTO>of() : session.getInvigilators();
+            var matched = people.stream().filter(Objects::nonNull).filter(p -> p.getId() != null)
+                    .map(p -> Invigilator.builder().id(p.getId()).departmentId(p.getDepartmentId()).build())
+                    .filter(department::matches).toList();
+            // Essay can retain at most one assigned proctor of each known department.
+            departmentEligible = department.rule() == Hc07DepartmentPolicy.Rule.DIFFERENT_DEPARTMENTS
+                    ? matched.stream().map(Invigilator::getDepartmentId).distinct().count()
+                    : matched.stream().map(Invigilator::getId).distinct().count();
+            if (departmentEligible < assigned)
+                departmentWarning = "Bộ môn của giám thị đã bố trí không đủ hoặc chưa xác minh được theo HC-07.";
+        }
+        return new StaffingView(assigned, listed, ExamStaffingPolicy.requiredProctors(subject), format, rule,
+                departmentEligible, departmentWarning);
     }
 
     static List<ConflictView> conflictViews(List<Conflict> conflicts) {
@@ -240,8 +262,14 @@ public class ScheduleMatrixController {
         };
     }
 
-    public record StaffingView(long assigned, int listed, Integer required, String format, String rule) {
+    public record StaffingView(long assigned, int listed, Integer required, String format, String rule,
+                               Long departmentEligible, String departmentWarning) {
         public boolean countMismatch() { return required != null && (assigned != required || listed != required); }
+        public boolean hasWarning() { return countMismatch() || departmentWarning != null; }
+        public long missing() {
+            long eligible = departmentEligible == null ? assigned : departmentEligible;
+            return required == null ? 0 : Math.max(0, required - eligible);
+        }
     }
     /** IDs remain integral on the server, but are serialized as strings for exact browser navigation. */
     public record ConflictView(String conflictType, String title, String description, boolean hardConstraint,

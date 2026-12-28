@@ -95,9 +95,12 @@ public class WithdrawalApprovalService {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "Vui lòng chọn giảng viên thay thế.");
         }
 
-        // An accepted nomination is consent for this person and this request only.
-        // Legacy PENDING requests without peer confirmation retain the officer workflow.
-        if (req.getPeerConfirmedAt() != null
+        // Only a no-nominee request may use the existing officer-choice flow.
+        if (!hasConsistentNominationConsent(req)) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(),
+                    "Đơn có thông tin xác nhận người thay thế không hợp lệ hoặc chưa được xác nhận.");
+        }
+        if (req.getProposedSubstituteId() != null
                 && !Objects.equals(req.getProposedSubstituteId(), replacementInvigilatorId)) {
             throw new BusinessException(HttpStatus.CONFLICT.value(),
                     "Chỉ có thể duyệt giảng viên thay thế đã xác nhận yêu cầu này.");
@@ -211,7 +214,11 @@ public class WithdrawalApprovalService {
             var prospective=new ArrayList<>(session.getInvigilators().stream()
                     .filter(i->!Objects.equals(i.getId(),req.getTeacherId())).toList());
             prospective.add(replacement);
-            nextDirectTeacher=sectionMutation.validateReplacement(session,prospective);
+            nextDirectTeacher = sectionMutation.validateReplacement(session, prospective);
+            if (!Objects.equals(nextDirectTeacher, priorDirectTeacher)) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(),
+                        "Điều động không được thay đổi giảng viên trực tiếp đã chốt.");
+            }
         }
         var beforeInvigilatorIds = session.getInvigilators().stream().map(Invigilator::getId).toList();
         // Thay thế một chiều: gỡ giám thị xin rút, gán giám thị mới trong cùng giao dịch.
@@ -280,6 +287,10 @@ public class WithdrawalApprovalService {
         ExamSession session = examSessionRepository.findById(req.getSessionId()).orElse(null);
         Invigilator original = invigilatorRepository.findById(req.getTeacherId()).orElse(null);
         withdrawalEmailService.sendRejectionEmail(req, session, original, reason.trim());
+    }
+
+    static boolean hasConsistentNominationConsent(WithdrawRequest request) {
+        return (request.getProposedSubstituteId() == null) == (request.getPeerConfirmedAt() == null);
     }
 
     private void requirePlacementWithinSchedule(ExamSession session) {

@@ -76,11 +76,11 @@ class WithdrawalApprovalControllerBranchTest {
 
     @Test
     void list_DelegatesWithNullsAndPrivatePage() {
-        when(duty.listWithdrawRequests(null, "ALL", null)).thenReturn(List.of());
+        when(duty.listWithdrawRequestsForReview(null, "ALL", null)).thenReturn(List.of());
         var model = new ExtendedModelMap();
         var response = new MockHttpServletResponse();
         assertEquals("mvc/portal/review-list", controller.list(null, "ALL", null, model, response));
-        verify(duty).listWithdrawRequests(null, "ALL", null);
+        verify(duty).listWithdrawRequestsForReview(null, "ALL", null);
         assertEquals(List.of(), model.get("requests"));
         assertEquals("no-store", response.getHeader("Cache-Control"));
     }
@@ -88,7 +88,7 @@ class WithdrawalApprovalControllerBranchTest {
     @Test
     void pendingPeerDetailDoesNotOfferReplacementApproval() {
         var item = WithdrawalApprovalItemDTO.builder().id(11L).status("PENDING_PEER").build();
-        when(duty.listWithdrawRequests(null,"ALL",null)).thenReturn(List.of(item));
+        when(duty.listWithdrawRequestsForReview(null,"ALL",null)).thenReturn(List.of(item));
         var model = new ExtendedModelMap();
         assertEquals("mvc/portal/review-detail", controller.detail(11L, auth("ROLE_EXAM_OFFICER"),
                 model, new MockHttpServletResponse()));

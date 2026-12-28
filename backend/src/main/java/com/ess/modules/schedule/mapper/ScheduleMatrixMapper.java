@@ -94,6 +94,7 @@ public class ScheduleMatrixMapper {
                 .id(invigilator.getId())
                 .teacherCode(invigilator.getTeacherCode())
                 .fullName(invigilator.getFullName())
+                .departmentId(invigilator.getDepartmentId())
                 .build();
     }
 }

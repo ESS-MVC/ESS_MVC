@@ -90,6 +90,7 @@ final class WithdrawalRequestMapper {
             Invigilator lecturer,
             ExamSession session,
             String suggestedName,
+            String assignedName,
             String academicTerm,
             String faculty
     ) {
@@ -114,6 +115,11 @@ final class WithdrawalRequestMapper {
                 .evidenceUrl(evidenceUrl)
                 .evidenceType(evidenceType)
                 .suggestedReplacement(suggestedName)
+                .proposedSubstituteId(req.getProposedSubstituteId())
+                .assignedReplacement(assignedName)
+                .createdAt(req.getCreatedAt() != null ? req.getCreatedAt().toString() : null)
+                .reviewNote(req.getReviewNote())
+                .reviewedBy(req.getReviewedBy())
                 .status(req.getStatus())
                 .statusLabel(formatStatusLabel(req.getStatus()))
                 .peerConfirmedAt(req.getPeerConfirmedAt() != null ? req.getPeerConfirmedAt().toString() : null)
