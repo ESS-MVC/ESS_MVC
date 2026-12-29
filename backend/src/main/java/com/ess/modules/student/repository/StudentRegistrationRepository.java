@@ -61,8 +61,13 @@ public interface StudentRegistrationRepository extends JpaRepository<StudentRegi
     @Query("UPDATE StudentRegistration r SET r.sbd = NULL WHERE r.examSession.id = :sessionId")
     int clearSbdsByExamSessionId(@Param("sessionId") Long sessionId);
 
-    @Query("SELECT s.subject.id, COUNT(r) FROM StudentRegistration r "
+    @Query("SELECT se.id, se.academicTerm, se.status FROM ExamSchedule se ORDER BY se.academicTerm DESC, se.id DESC")
+    List<Object[]> findResourceWarningScopes();
+
+    @Query("SELECT s.subject.id, COUNT(DISTINCT r.mssv) FROM StudentRegistration r "
             + "JOIN r.examSession s JOIN s.examSchedule se "
-            + "WHERE s.subject.id IN :subjectIds AND se.status = 'PUBLISHED' GROUP BY s.subject.id")
-    List<Object[]> countRegistrationsBySubjectIds(@Param("subjectIds") Collection<Long> subjectIds);
+            + "WHERE s.subject.id IN :subjectIds AND se.id = :scheduleId "
+            + "AND se.academicTerm = :academicTerm GROUP BY s.subject.id")
+    List<Object[]> countRegistrationsBySubjectIdsInSchedule(@Param("subjectIds") Collection<Long> subjectIds,
+            @Param("academicTerm") String academicTerm, @Param("scheduleId") Long scheduleId);
 }

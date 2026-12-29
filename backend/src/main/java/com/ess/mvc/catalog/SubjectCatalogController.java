@@ -205,8 +205,25 @@ public class SubjectCatalogController {
 
     @GetMapping("/warnings")
     @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER')")
-    public String warnings(Model model) {
-        model.addAttribute("rows", service.checkSpecialRoomShortages());
+    public String warnings(@RequestParam(required = false) String academicTerm,
+            @RequestParam(required = false) Long scheduleId, Model model) {
+        var scopes = service.resourceWarningScopes();
+        var terms = scopes.stream().map(SubjectService.WarningScope::academicTerm)
+                .filter(Objects::nonNull).distinct().toList();
+        String term = academicTerm == null || academicTerm.isBlank() ? null : academicTerm;
+        if ((term != null && !terms.contains(term)) || (scheduleId != null && (term == null || scheduleId <= 0))) {
+            throw new BusinessException(400, "Kỳ thi và phiên bản lịch không hợp lệ hoặc không khớp.");
+        }
+        var versions = scopes.stream().filter(scope -> Objects.equals(term, scope.academicTerm())).toList();
+        var selected = scheduleId == null ? null : versions.stream()
+                .filter(scope -> scheduleId.equals(scope.id())).findFirst()
+                .orElseThrow(() -> new BusinessException(400, "Kỳ thi và phiên bản lịch không hợp lệ hoặc không khớp."));
+        model.addAttribute("terms", terms);
+        model.addAttribute("versions", versions);
+        model.addAttribute("academicTerm", term);
+        model.addAttribute("scheduleId", scheduleId);
+        model.addAttribute("selectedScope", selected);
+        model.addAttribute("rows", selected == null ? List.of() : service.checkSpecialRoomShortages(term, scheduleId));
         return CatalogUi.VIEW + "subject-warnings";
     }
 }

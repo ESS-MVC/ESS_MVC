@@ -33,8 +33,9 @@ class CampusCatalogWriteBoundaryTest {
     private final RoomRepository rooms = mock(RoomRepository.class);
     private final SubjectRepository subjects = mock(SubjectRepository.class);
     private final RoomService roomService = new RoomService(rooms, mock(RoomValidator.class));
+    private final StudentRegistrationRepository registrations = mock(StudentRegistrationRepository.class);
     private final SubjectServiceImpl subjectService = new SubjectServiceImpl(subjects, rooms,
-            mock(StudentRegistrationRepository.class), mock(CatalogIdentityGuard.class));
+            registrations, mock(CatalogIdentityGuard.class));
 
     @Test
     void restRoomCreateRejectsLegacyAndRetainsThreeCampusTypes() {
@@ -136,7 +137,10 @@ class CampusCatalogWriteBoundaryTest {
         when(rooms.sumActiveCapacityByRoomTypes(List.of("LAB"))).thenReturn(20L);
         when(rooms.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(5L);
 
-        var warnings = subjectService.checkSpecialRoomShortages();
+        when(registrations.findResourceWarningScopes()).thenReturn(List.<Object[]>of(new Object[]{101L, "KY1", "DRAFT"}));
+        when(registrations.countRegistrationsBySubjectIdsInSchedule(List.of(1L, 2L, 3L), "KY1", 101L))
+                .thenReturn(List.<Object[]>of(new Object[]{1L, 30L}, new Object[]{2L, 25L}));
+        var warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
         assertEquals(3, warnings.size());
         assertEquals("LAB", warnings.get(0).getRequiredType());
         assertEquals(10, warnings.get(0).getShortage());
@@ -144,6 +148,8 @@ class CampusCatalogWriteBoundaryTest {
         assertEquals(20, warnings.get(1).getShortage());
         assertEquals("CONFLICTING", warnings.get(2).getRequiredType());
         assertEquals(0, warnings.get(2).getAvailableCapacity());
+        assertNull(warnings.get(2).getShortage());
+        assertTrue(warnings.get(2).isWarning());
         verify(rooms, never()).sumActiveCapacityByRoomTypes(List.of("LAB", "COMPUTER_ROOM"));
     }
 

@@ -462,7 +462,20 @@ public class SubjectServiceImpl implements SubjectService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SubjectResourceWarningDTO> checkSpecialRoomShortages() {
+    public List<WarningScope> resourceWarningScopes() {
+        return registrationRepository.findResourceWarningScopes().stream()
+                .map(row -> new WarningScope(((Number) row[0]).longValue(), (String) row[1], (String) row[2]))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SubjectResourceWarningDTO> checkSpecialRoomShortages(String academicTerm, Long scheduleId) {
+        if (academicTerm == null || academicTerm.isBlank() || scheduleId == null || scheduleId <= 0
+                || resourceWarningScopes().stream().noneMatch(scope -> scheduleId.equals(scope.id())
+                    && academicTerm.equals(scope.academicTerm()))) {
+            throw new BusinessException(400, "Kỳ thi và phiên bản lịch không hợp lệ hoặc không khớp.");
+        }
         List<Subject> specialSubjects = subjectRepository.findAll(Sort.by("subjectCode").ascending()).stream()
                 .filter(s -> ExamRoomPolicy.roomNeed(s) != ExamRoomPolicy.RoomNeed.ANY)
                 .toList();
@@ -471,10 +484,10 @@ public class SubjectServiceImpl implements SubjectService {
 
         Map<Long, Integer> actualBySubject = new HashMap<>();
         List<Long> subjectIds = specialSubjects.stream().map(Subject::getId).toList();
-        for (Object[] row : registrationRepository.countRegistrationsBySubjectIds(subjectIds)) {
+        for (Object[] row : registrationRepository.countRegistrationsBySubjectIdsInSchedule(subjectIds, academicTerm, scheduleId)) {
             if (row != null && row.length >= 2 && row[0] instanceof Number subjectId) {
                 long count = row[1] instanceof Number number ? number.longValue() : 0L;
-                actualBySubject.put(subjectId.longValue(), (int) count);
+                actualBySubject.put(subjectId.longValue(), Math.toIntExact(count));
             }
         }
 
@@ -489,20 +502,18 @@ public class SubjectServiceImpl implements SubjectService {
             boolean conflict = "CONFLICTING".equals(requiredType);
             int available = conflict ? 0 : capacityByType.computeIfAbsent(requiredType,
                     type -> safeCapacity(List.of(type)));
-            int actual = actualBySubject.getOrDefault(s.getId(), 0);
-            int requiredStudents = Math.max(s.getExpectedStudents(), actual);
-            int shortage = Math.max(0, requiredStudents - available);
-            if (conflict || shortage > 0) {
-                warnings.add(SubjectResourceWarningDTO.builder()
-                        .subjectId(s.getId())
-                        .subjectCode(s.getSubjectCode())
-                        .subjectName(s.getSubjectName())
-                        .requiredType(requiredType)
-                        .expectedStudents(requiredStudents)
-                        .availableCapacity(available)
-                        .shortage(shortage)
-                        .build());
-            }
+            Integer actual = actualBySubject.get(s.getId());
+            Integer shortage = actual == null ? null : Math.max(0, actual - available);
+            warnings.add(SubjectResourceWarningDTO.builder()
+                    .subjectId(s.getId())
+                    .subjectCode(s.getSubjectCode())
+                    .subjectName(s.getSubjectName())
+                    .requiredType(requiredType)
+                    .expectedStudents(s.getExpectedStudents())
+                    .actualStudents(actual)
+                    .availableCapacity(available)
+                    .shortage(shortage)
+                    .build());
         }
         return warnings;
     }

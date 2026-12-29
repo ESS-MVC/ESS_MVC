@@ -256,12 +256,68 @@ class SubjectServiceImplTest {
         verify(subjectRepository, never()).saveAll(anyList());
     }
 
+    private void warningScope() {
+        when(registrationRepository.findResourceWarningScopes()).thenReturn(List.<Object[]>of(
+                new Object[]{101L, "KY1", "DRAFT"}, new Object[]{102L, "KY1", "PUBLISHED"},
+                new Object[]{201L, "KY2", "PUBLISHED"}));
+    }
+
+    private void actualCounts(Object[]... rows) {
+        when(registrationRepository.countRegistrationsBySubjectIdsInSchedule(anyList(),
+                org.mockito.ArgumentMatchers.eq("KY1"), org.mockito.ArgumentMatchers.eq(101L)))
+                .thenReturn(List.of(rows));
+    }
+
+    @Test
+    void warningRequiresExactScopeAndDoesNotFallBack() {
+        warningScope();
+        assertThatThrownBy(() -> subjectService.checkSpecialRoomShortages(null, null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> subjectService.checkSpecialRoomShortages("KY1", 201L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> subjectService.checkSpecialRoomShortages("KY1", 999L)).isInstanceOf(BusinessException.class);
+        verify(subjectRepository, never()).findAll(any(Sort.class));
+        verify(registrationRepository, never()).countRegistrationsBySubjectIdsInSchedule(anyList(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0,false","10,0,false","11,1,true"})
+    void actualRosterOverridesExpectedAndUsesOnlySelectedDraft(int actual, int shortage, boolean warns) {
+        warningScope();
+        var subject = Subject.builder().id(7L).subjectCode("S").subjectName("Spec")
+                .specialRoomRequirement("LAB").expectedStudents(1000).build();
+        when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(subject));
+        actualCounts(new Object[]{7L, (long) actual});
+        when(roomRepository.sumActiveCapacityByRoomTypes(List.of("LAB"))).thenReturn(10L);
+        var row = subjectService.checkSpecialRoomShortages("KY1", 101L).getFirst();
+        assertThat(row.getExpectedStudents()).isEqualTo(1000);
+        assertThat(row.getActualStudents()).isEqualTo(actual);
+        assertThat(row.getShortage()).isEqualTo(shortage);
+        assertThat(row.isWarning()).isEqualTo(warns);
+        verify(registrationRepository).countRegistrationsBySubjectIdsInSchedule(List.of(7L), "KY1", 101L);
+    }
+
+    @Test
+    void expectedAloneNeverCreatesActualShortage() {
+        warningScope();
+        var subject = Subject.builder().id(7L).subjectCode("S").subjectName("Spec")
+                .specialRoomRequirement("LAB").expectedStudents(1000).build();
+        when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(subject));
+        actualCounts();
+        when(roomRepository.sumActiveCapacityByRoomTypes(List.of("LAB"))).thenReturn(10L);
+        var row = subjectService.checkSpecialRoomShortages("KY1", 101L).getFirst();
+        assertThat(row.getExpectedStudents()).isEqualTo(1000);
+        assertThat(row.getActualStudents()).isNull();
+        assertThat(row.getShortage()).isNull();
+        assertThat(row.isWarning()).isFalse();
+    }
+
     @Test
     void drawingResourceWarningReportsConflictDespiteLegacyRoomCapacity() {
         var exam = Subject.builder().id(21L).subjectCode("VE101").subjectName("Vẽ kỹ thuật").faculty("Kiến trúc")
                 .examFormat("ESSAY").specialRoomRequirement("DRAWING").expectedStudents(22).build();
         when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(exam));
-        var warning = subjectService.checkSpecialRoomShortages();
+        warningScope();
+        actualCounts(new Object[]{21L, 22L});
+        var warning = subjectService.checkSpecialRoomShortages("KY1", 101L);
         assertThat(warning).hasSize(1);
         assertThat(warning.getFirst().getRequiredType()).isEqualTo("CONFLICTING");
         assertThat(warning.getFirst().getAvailableCapacity()).isZero();
@@ -627,12 +683,18 @@ class SubjectServiceImplTest {
 
             when(subjectRepository.findAll(any(Sort.class)))
                     .thenReturn(List.of(labShortage, specialShortage, computerSufficient, noneRoom, nullRoom, zeroStudents));
+            actualCounts(new Object[]{1L, 120L}, new Object[]{2L, 200L}, new Object[]{3L, 80L});
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("LAB"))).thenReturn(80L);
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(80L);
 
-            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages();
+            warningScope();
+            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
 
-            assertThat(warnings).hasSize(2);
+            assertThat(warnings).hasSize(4);
+            assertThat(warnings.stream().filter(SubjectResourceWarningDTO::isWarning)).hasSize(2);
+            assertThat(warnings.get(2).getShortage()).isZero();
+            assertThat(warnings.get(3).getActualStudents()).isNull();
+            assertThat(warnings.get(3).getShortage()).isNull();
             assertThat(warnings.get(0).getSubjectCode()).isEqualTo("IT101");
             assertThat(warnings.get(0).getShortage()).isEqualTo(40);
             assertThat(warnings.get(1).getSubjectCode()).isEqualTo("AR101");
@@ -650,7 +712,8 @@ class SubjectServiceImplTest {
                     .specialRoomRequirement("NONE").expectedStudents(100).build();
             when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(normal));
 
-            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages();
+            warningScope();
+            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
 
             assertThat(warnings).isEmpty();
             verify(roomRepository, never()).sumActiveCapacityByRoomTypes(anyList());
@@ -663,9 +726,11 @@ class SubjectServiceImplTest {
                     .id(1L).subjectCode("IT201").subjectName("CSDL")
                     .specialRoomRequirement("COMPUTER_ROOM").expectedStudents(60).build();
             when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(labSubject));
+            actualCounts(new Object[]{1L, 60L});
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(null);
 
-            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages();
+            warningScope();
+            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
 
             assertThat(warnings).hasSize(1);
             assertThat(warnings.get(0).getAvailableCapacity()).isZero();
@@ -679,14 +744,16 @@ class SubjectServiceImplTest {
                     .id(1L).subjectCode("IT301").subjectName("Mạng máy tính")
                     .specialRoomRequirement("COMPUTER_ROOM").expectedStudents(0).build();
             when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(subject));
-            when(registrationRepository.countRegistrationsBySubjectIds(anyList()))
+            when(registrationRepository.countRegistrationsBySubjectIdsInSchedule(anyList(), org.mockito.ArgumentMatchers.eq("KY1"), org.mockito.ArgumentMatchers.eq(101L)))
                     .thenReturn(List.<Object[]>of(new Object[]{1L, 75L}));
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(50L);
 
-            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages();
+            warningScope();
+            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
 
             assertThat(warnings).hasSize(1);
-            assertThat(warnings.get(0).getExpectedStudents()).isEqualTo(75);
+            assertThat(warnings.get(0).getExpectedStudents()).isZero();
+            assertThat(warnings.get(0).getActualStudents()).isEqualTo(75);
             assertThat(warnings.get(0).getShortage()).isEqualTo(25);
         }
 
@@ -697,11 +764,15 @@ class SubjectServiceImplTest {
                     .id(1L).subjectCode("IT302").subjectName("Hệ điều hành")
                     .specialRoomRequirement("COMPUTER_ROOM").expectedStudents(0).build();
             when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(subject));
-            when(registrationRepository.countRegistrationsBySubjectIds(anyList()))
+            when(registrationRepository.countRegistrationsBySubjectIdsInSchedule(anyList(), org.mockito.ArgumentMatchers.eq("KY1"), org.mockito.ArgumentMatchers.eq(101L)))
                     .thenReturn(List.<Object[]>of(new Object[]{1L, 50L}));
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(50L);
 
-            assertThat(subjectService.checkSpecialRoomShortages()).isEmpty();
+            warningScope();
+            var rows = subjectService.checkSpecialRoomShortages("KY1", 101L);
+            assertThat(rows).hasSize(1);
+            assertThat(rows.getFirst().getShortage()).isZero();
+            assertThat(rows.getFirst().isWarning()).isFalse();
         }
 
         @Test
@@ -711,14 +782,16 @@ class SubjectServiceImplTest {
                     .id(1L).subjectCode("IT303").subjectName("An toàn thông tin")
                     .specialRoomRequirement("COMPUTER_ROOM").expectedStudents(10).build();
             when(subjectRepository.findAll(any(Sort.class))).thenReturn(List.of(subject));
-            when(registrationRepository.countRegistrationsBySubjectIds(anyList()))
+            when(registrationRepository.countRegistrationsBySubjectIdsInSchedule(anyList(), org.mockito.ArgumentMatchers.eq("KY1"), org.mockito.ArgumentMatchers.eq(101L)))
                     .thenReturn(List.<Object[]>of(new Object[]{1L, 90L}));
             when(roomRepository.sumActiveCapacityByRoomTypes(List.of("COMPUTER_ROOM"))).thenReturn(60L);
 
-            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages();
+            warningScope();
+            List<SubjectResourceWarningDTO> warnings = subjectService.checkSpecialRoomShortages("KY1", 101L);
 
             assertThat(warnings).hasSize(1);
-            assertThat(warnings.get(0).getExpectedStudents()).isEqualTo(90);
+            assertThat(warnings.get(0).getExpectedStudents()).isEqualTo(10);
+            assertThat(warnings.get(0).getActualStudents()).isEqualTo(90);
             assertThat(warnings.get(0).getShortage()).isEqualTo(30);
         }
     }

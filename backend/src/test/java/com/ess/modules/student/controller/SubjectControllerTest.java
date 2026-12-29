@@ -242,10 +242,11 @@ class SubjectControllerTest {
     @Test
     void adminSeesWarningsAndShortage() throws Exception {
         var warning = SubjectResourceWarningDTO.builder().subjectId(1L).subjectCode("IT202").subjectName("CSDL")
-                .requiredType("COMPUTER_ROOM").expectedStudents(120).availableCapacity(80).shortage(40).build();
+                .requiredType("COMPUTER_ROOM").expectedStudents(120).actualStudents(120).availableCapacity(80).shortage(40).build();
         var rows = List.of(warning);
-        when(subjects.checkSpecialRoomShortages()).thenReturn(rows);
-        mvc.perform(get(PATH + "/warnings").session(session("ADMIN")))
+        when(subjects.checkSpecialRoomShortages("KY1", 101L)).thenReturn(rows);
+        when(subjects.resourceWarningScopes()).thenReturn(List.of(new SubjectService.WarningScope(101L, "KY1", "DRAFT")));
+        mvc.perform(get(PATH + "/warnings").param("academicTerm", "KY1").param("scheduleId", "101").session(session("ADMIN")))
                 .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/subject-warnings"))
                 .andExpect(model().attribute("rows", rows));
         assertThat(rows).extracting(SubjectResourceWarningDTO::getSubjectCode).containsExactly("IT202");
@@ -254,11 +255,34 @@ class SubjectControllerTest {
 
     @Test
     void officerSeesEmptyWarningList() throws Exception {
-        when(subjects.checkSpecialRoomShortages()).thenReturn(List.of());
-        mvc.perform(get(PATH + "/warnings").session(session("EXAM_OFFICER")))
+        when(subjects.checkSpecialRoomShortages("KY1", 101L)).thenReturn(List.of());
+        when(subjects.resourceWarningScopes()).thenReturn(List.of(new SubjectService.WarningScope(101L, "KY1", "PUBLISHED")));
+        mvc.perform(get(PATH + "/warnings").param("academicTerm", "KY1").param("scheduleId", "101").session(session("EXAM_OFFICER")))
                 .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/subject-warnings"))
                 .andExpect(model().attribute("rows", List.of()));
-        verify(subjects).checkSpecialRoomShortages();
+        verify(subjects).checkSpecialRoomShortages("KY1", 101L);
+    }
+
+    @Test
+    void noScopeAndTermOnlyNeverCalculateWarnings() throws Exception {
+        when(subjects.resourceWarningScopes()).thenReturn(List.of(new SubjectService.WarningScope(101L, "KY1", "DRAFT")));
+        mvc.perform(get(PATH + "/warnings").session(session("ADMIN")))
+                .andExpect(status().isOk()).andExpect(model().attribute("rows", List.of()));
+        mvc.perform(get(PATH + "/warnings").param("academicTerm", "KY1").session(session("ADMIN")))
+                .andExpect(status().isOk()).andExpect(model().attribute("rows", List.of()));
+        verify(subjects, never()).checkSpecialRoomShortages(any(), any());
+    }
+
+    @Test
+    void wrongTermOrVersionNeverFallsBack() throws Exception {
+        when(subjects.resourceWarningScopes()).thenReturn(List.of(
+                new SubjectService.WarningScope(101L, "KY1", "DRAFT"),
+                new SubjectService.WarningScope(201L, "KY2", "PUBLISHED")));
+        mvc.perform(get(PATH + "/warnings").param("academicTerm", "KY1").param("scheduleId", "201")
+                .session(session("ADMIN"))).andExpect(status().isBadRequest());
+        mvc.perform(get(PATH + "/warnings").param("scheduleId", "101").session(session("ADMIN")))
+                .andExpect(status().isBadRequest());
+        verify(subjects, never()).checkSpecialRoomShortages(any(), any());
     }
 
     @Test

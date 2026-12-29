@@ -18,7 +18,9 @@ public interface SubjectService {
 
     PageResponse<SubjectDTO> searchSubjectsPaged(String faculty, String examFormat, int page, int size);
 
-    List<SubjectResourceWarningDTO> checkSpecialRoomShortages();
+    record WarningScope(Long id, String academicTerm, String status) {}
+    List<WarningScope> resourceWarningScopes();
+    List<SubjectResourceWarningDTO> checkSpecialRoomShortages(String academicTerm, Long scheduleId);
 
     SubjectDTO createSubject(SubjectDTO dto);
 

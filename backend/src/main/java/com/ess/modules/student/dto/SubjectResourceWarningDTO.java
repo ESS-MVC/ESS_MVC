@@ -14,5 +14,10 @@ public class SubjectResourceWarningDTO {
     private String requiredType;
     private int expectedStudents;
     private int availableCapacity;
-    private int shortage;
+    private Integer actualStudents;
+    private Integer shortage;
+
+    public boolean isWarning() {
+        return "CONFLICTING".equals(requiredType) || (shortage != null && shortage > 0);
+    }
 }

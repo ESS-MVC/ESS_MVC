@@ -8,8 +8,23 @@
 <h1>Cảnh báo sức chứa phòng đặc thù</h1>
 <div th:replace="~{mvc/catalog/fragments :: messages}"></div>
 <p><a th:href="@{/mvc/catalog/subjects}">← Danh sách môn học</a></p>
-<div class="card catalog-table"><table><thead><tr><th>Mã</th><th>Môn học</th><th>Loại phòng</th><th>Dự kiến</th><th>Sức chứa</th><th>Còn thiếu</th></tr></thead>
-<tbody><tr th:each="r : ${rows}"><td th:text="${r.subjectCode}"></td><td th:text="${r.subjectName}"></td><td th:text="${r.requiredType == 'CONFLICTING' ? 'Yêu cầu phòng cũ hoặc mâu thuẫn; cần điều chỉnh' : r.requiredType}"></td>
-<td th:text="${r.expectedStudents}"></td><td th:text="${r.availableCapacity}"></td><td th:text="${r.shortage}"></td></tr>
-<tr th:if="${#lists.isEmpty(rows)}"><td colspan="6">Không có cảnh báo theo kiểm tra sức chứa hiện tại.</td></tr></tbody></table></div>
+<form method="get" th:action="@{/mvc/catalog/subjects/warnings}" class="card">
+<label for="academicTerm">Kỳ thi</label>
+<select id="academicTerm" name="academicTerm" required><option value="">-- Chọn kỳ thi --</option>
+<option th:each="term : ${terms}" th:value="${term}" th:text="${term}" th:selected="${term == academicTerm}"></option>
+</select><button type="submit">Chọn kỳ thi</button></form>
+<form method="get" th:action="@{/mvc/catalog/subjects/warnings}" class="card" th:if="${academicTerm != null}">
+<input type="hidden" name="academicTerm" th:value="${academicTerm}">
+<label for="scheduleId">Phiên bản lịch</label>
+<select id="scheduleId" name="scheduleId" required><option value="">-- Chọn phiên bản lịch --</option>
+<option th:each="version : ${versions}" th:value="${version.id()}" th:text="|#${version.id()} — ${version.status()}|" th:selected="${version.id() == scheduleId}"></option>
+</select><button type="submit">Kiểm tra sức chứa</button></form>
+<p th:if="${selectedScope == null}" id="warning-scope-prompt">Vui lòng chọn kỳ thi và đúng một phiên bản lịch để kiểm tra sĩ số đăng ký thực tế.</p>
+<div th:if="${selectedScope != null}" id="warning-results">
+<p th:text="|Đang kiểm tra kỳ ${selectedScope.academicTerm()} – lịch #${selectedScope.id()} (${selectedScope.status()}).|"></p>
+<p>Sĩ số dự kiến chỉ để tham khảo. Chưa có dữ liệu đăng ký thực tế thì không tính thiếu chỗ.</p>
+<div class="card catalog-table"><table><thead><tr><th>Mã</th><th>Môn học</th><th>Loại phòng</th><th>Dự kiến</th><th>Thực tế</th><th>Sức chứa</th><th>Còn thiếu</th></tr></thead>
+<tbody><tr th:each="r : ${rows}" th:attr="data-subject-code=${r.subjectCode},data-actual-students=${r.actualStudents == null ? '' : r.actualStudents},data-expected-students=${r.expectedStudents},data-capacity=${r.availableCapacity},data-shortage=${r.shortage == null ? '' : r.shortage},data-warning=${r.warning ? 'true' : 'false'}"><td th:text="${r.subjectCode}"></td><td th:text="${r.subjectName}"></td><td th:text="${r.requiredType == 'CONFLICTING' ? 'Yêu cầu phòng cũ hoặc mâu thuẫn; cần điều chỉnh' : r.requiredType}" th:style="${r.requiredType == 'CONFLICTING' ? 'color:#b91c1c;font-weight:bold' : ''}"></td>
+<td th:text="${r.expectedStudents}"></td><td th:text="${r.actualStudents == null ? 'Chưa có dữ liệu thực tế' : r.actualStudents}"></td><td th:text="${r.availableCapacity}"></td><td th:text="${r.shortage == null ? '—' : r.shortage}" th:style="${r.warning ? 'color:#b91c1c;font-weight:bold' : ''}"></td></tr>
+<tr th:if="${#lists.isEmpty(rows)}"><td colspan="7">Không có môn yêu cầu phòng đặc thù.</td></tr></tbody></table></div></div>
 </main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>
