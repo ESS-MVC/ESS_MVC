@@ -232,10 +232,8 @@ class ExamTimeframeServiceImplTest {
 
         TimeframeCapacityResponseDTO response = timeframeService.saveTimeframe(request);
 
-        assertThat(response.getValidDays()).isGreaterThan(0L);
-        assertThat(response.getValidDays()).isLessThan(
-                java.time.temporal.ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate()));
-        assertThat(response.getTotalAvailableSlots()).isEqualTo(response.getValidDays() * 3);
+        assertThat(response.getValidDays()).isEqualTo(2_535_826L);
+        assertThat(response.getTotalAvailableSlots()).isEqualTo(7_607_478L);
     }
 
     @Test
@@ -294,6 +292,26 @@ class ExamTimeframeServiceImplTest {
         assertThat(response.getValidDays()).isEqualTo(1);
         assertThat(response.getTotalAvailableSlots()).isEqualTo(3);
         assertThat(response.isShortage()).isFalse();
+    }
+
+    @Test
+    void saveTimeframe_countsCompleteAndPartialWeeksAcrossYearBoundary() {
+        ExamTimeframeConfigDTO request = ExamTimeframeConfigDTO.builder()
+                .startDate(LocalDate.of(2023, 12, 31))
+                .endDate(LocalDate.of(2024, 1, 8))
+                .excludedDates(List.of(LocalDate.of(2024, 1, 2), LocalDate.of(2024, 1, 7)))
+                .slots(validSlots())
+                .requiredSlots(18)
+                .build();
+        stubNewSave();
+
+        TimeframeCapacityResponseDTO response = timeframeService.saveTimeframe(request);
+
+        // 9 inclusive days minus 2 Sundays and 1 additional holiday.
+        assertThat(response.getValidDays()).isEqualTo(6L);
+        assertThat(response.getTotalAvailableSlots()).isEqualTo(18L);
+        assertThat(response.isShortage()).isFalse();
+        assertThat(response.getWarningMessage()).isNull();
     }
 
     @Test

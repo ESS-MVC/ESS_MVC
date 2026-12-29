@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -223,17 +224,14 @@ public class ExamTimeframeServiceImpl implements ExamTimeframeService {
         }
         // Mỗi ngày chỉ được tính một lần: loại Chủ nhật và ngày nghỉ/sự kiện,
         // không trừ hai lần khi ngày nghỉ trùng Chủ nhật (ESS-36 / ESS-158, ESS-159).
-        Set<LocalDate> excluded = excludedDates == null ? Set.of() : excludedDates;
-        long validDays = 0L;
-        for (LocalDate day = startDate; !day.isAfter(endDate); day = day.plusDays(1)) {
-            if (day.getDayOfWeek() == DayOfWeek.SUNDAY) {
-                continue;
-            }
-            if (excluded.contains(day)) {
-                continue;
-            }
-            validDays++;
-        }
-        return validDays;
+        long days = ChronoUnit.DAYS.between(startDate, endDate) + 1;
+        int daysUntilSunday = DayOfWeek.SUNDAY.getValue() - startDate.getDayOfWeek().getValue();
+        // Each complete week has one Sunday. The final partial week can have at most one.
+        long sundays = days / 7 + (daysUntilSunday < days % 7 ? 1 : 0);
+        long excludedNonSundays = excludedDates == null ? 0L : excludedDates.stream()
+                .filter(day -> day != null && !day.isBefore(startDate) && !day.isAfter(endDate)
+                        && day.getDayOfWeek() != DayOfWeek.SUNDAY)
+                .count();
+        return days - sundays - excludedNonSundays;
     }
 }
