@@ -17,13 +17,13 @@
 <a th:if="${canEdit}" th:href="@{/mvc/catalog/rooms/new}">+ Thêm phòng thi</a>
 <a th:href="@{/mvc/catalog/rooms/export(building=${building},roomType=${roomType})}">Xuất Excel theo bộ lọc</a>
 </div>
-<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/rooms/import}">
+<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/rooms/import/preview}">
 <label>Nhập Excel <input name="file" type="file" accept=".xlsx" required></label>
 <button type="submit" class="secondary">Nhập phòng thi</button>
 <small>Nhập Excel theo mẫu xuất hiện có. Dữ liệu mới chỉ dùng mã LAB, STANDARD hoặc COMPUTER_ROOM. Dữ liệu cũ AUDITORIUM và DRAWING vẫn xem/xuất được nhưng không được tạo mới qua Excel.</small>
 </form>
 <div class="card catalog-table"><table><thead><tr><th>Mã phòng</th><th>Loại</th><th>Sức chứa</th><th>Tòa nhà</th><th>Tầng</th><th>Hoạt động</th><th th:if="${canEdit}">Thao tác</th></tr></thead>
-<tbody><tr th:each="r : ${rows.items}"><td th:text="${r.roomCode}"></td><td th:text="${roomLabels[r.roomType]}"></td><td th:text="${r.capacity}"></td>
+<tbody><tr th:each="r : ${rows.items}"><td><a th:href="@{/mvc/catalog/rooms/{id}(id=${r.id})}" th:text="${r.roomCode}"></a></td><td th:text="${roomLabels[r.roomType]}"></td><td th:text="${r.capacity}"></td>
 <td th:text="${r.building ?: '—'}"></td><td th:text="${r.floor}"></td><td th:text="${r.isActive ? 'Có' : 'Không'}"></td>
 <td th:if="${canEdit}"><a th:href="@{/mvc/catalog/rooms/{id}/edit(id=${r.id})}">Sửa</a></td></tr>
 <tr th:if="${#lists.isEmpty(rows.items)}"><td th:colspan="${canEdit ? 7 : 6}">Không tìm thấy phòng thi.</td></tr></tbody></table></div>

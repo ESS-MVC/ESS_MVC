@@ -2,6 +2,12 @@ package com.ess.mvc.catalog;
 
 import com.ess.common.exception.BusinessException;
 import com.ess.common.enums.RoomType;
+import com.ess.modules.room.dto.RoomDTO;
+import com.ess.modules.room.service.RoomService;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
+import static org.mockito.Mockito.*;
 import java.util.List;
 import com.ess.modules.lecturer.service.LecturerExcelImportService;
 import com.ess.modules.student.dto.SubjectDTO;
@@ -14,6 +20,21 @@ import java.io.ByteArrayInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogFormsTest {
+    @Test
+    void staffCanReadRoomDetailWithoutInvokingMutation() throws Exception {
+        var service = mock(RoomService.class);
+        var dto = RoomDTO.builder().id(4L).roomCode("R04").roomType(RoomType.AUDITORIUM).capacity(30).build();
+        when(service.getRoomById(4L)).thenReturn(dto);
+        var model = new ExtendedModelMap();
+        assertEquals("mvc/catalog/room-form", new RoomCatalogController(service).detail(4L, model));
+        assertSame(dto, model.get("form"));
+        assertEquals(true, model.get("readOnly"));
+        verify(service).getRoomById(4L); verifyNoMoreInteractions(service);
+        assertEquals("hasAnyRole('ADMIN','EXAM_OFFICER')", RoomCatalogController.class
+                .getMethod("detail", Long.class, Model.class).getAnnotation(PreAuthorize.class).value());
+        assertEquals("hasRole('EXAM_OFFICER')", RoomCatalogController.class
+                .getMethod("editForm", Long.class, Model.class).getAnnotation(PreAuthorize.class).value());
+    }
     @Test
     void campusRoomCreationUsesExactlyThreeTypesAndLegacyRemainsEditable() {
         assertEquals(List.of(RoomType.LAB, RoomType.STANDARD, RoomType.COMPUTER_ROOM),

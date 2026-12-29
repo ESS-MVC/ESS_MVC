@@ -104,9 +104,25 @@ public class SecurityConfig {
                         "Bạn không có quyền thực hiện thao tác này (403 Forbidden)"))
             )
             .authorizeHttpRequests(auth -> auth
+                // Retired team REST roots: deny even a valid legacy JWT, before generic permits.
+                // MVC's ordered session/CSRF chain remains separate ("/mvc/**").
+                .requestMatchers("/faculties", "/faculties/**",
+                        "/rooms", "/rooms/**",
+                        "/subjects", "/subjects/**",
+                        "/master-data", "/master-data/**",
+                        "/lecturers", "/lecturers/**",
+                        "/invigilators", "/invigilators/**",
+                        "/students", "/students/**",
+                        "/student", "/student/**",
+                        "/reports", "/reports/**",
+                        "/notifications", "/notifications/**",
+                        "/account/password", "/account/password/**",
+                        "/auth", "/auth/**",
+                        "/users", "/users/**",
+                        "/audit-logs", "/audit-logs/**",
+                        "/admin", "/admin/**").denyAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(
-                    "/auth/**",
                     "/actuator/health",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",

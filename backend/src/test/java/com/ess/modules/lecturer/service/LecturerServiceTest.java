@@ -3,6 +3,8 @@ package com.ess.modules.lecturer.service;
 import com.ess.common.dto.PageResponse;
 import com.ess.common.exception.BusinessException;
 import com.ess.common.exception.ResourceNotFoundException;
+import com.ess.modules.auth.entity.Role;
+import com.ess.modules.auth.entity.User;
 import com.ess.modules.constraint.entity.ExamSlotConfig;
 import com.ess.modules.constraint.entity.ExamTimeframeConfig;
 import com.ess.modules.constraint.repository.ExamTimeframeConfigRepository;
@@ -33,6 +35,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -78,10 +81,11 @@ class LecturerServiceTest {
     @InjectMocks
     private LecturerService lecturerService;
 
-    private void configureBusyTimeWindow(int slot) {
+    private void configureBusyTimeWindow(int... slots) {
         when(timeframeRepository.findTopByOrderByIdDesc()).thenReturn(Optional.of(ExamTimeframeConfig.builder()
                 .startDate(BUSY_DATE.minusDays(1)).endDate(BUSY_DATE.plusDays(1))
-                .slots(List.of(ExamSlotConfig.builder().slotNumber(slot).enabled(true).build()))
+                .slots(java.util.Arrays.stream(slots).mapToObj(slot ->
+                        ExamSlotConfig.builder().slotNumber(slot).enabled(true).build()).toList())
                 .build()));
     }
 
@@ -142,6 +146,30 @@ class LecturerServiceTest {
         assertTrue(createdAccounts.getAllValues().stream().allMatch(u ->
                 "ROLE_TEACHER".equals(u.getRole().getRoleName()) && !u.isLocked()
                         && "synthetic-encoder-result".equals(u.getPasswordHash())));
+    }
+
+    @Test
+    void createRejectsNonTeacherAccountBeforeSaving() {
+        var other = User.builder().username("GV001").role(new Role(1L, "ROLE_ADMIN")).build();
+        when(userRepository.findByUsername("GV001")).thenReturn(Optional.of(other));
+
+        assertThrows(BusinessException.class, () -> lecturerService.createLecturer(validDto().build()));
+        assertFalse(other.isLocked());
+        verify(invigilatorRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void createPreservesExistingTeacherAccountAndItsLock() {
+        var user = User.builder().username("GV001").role(new Role(3L, "ROLE_TEACHER")).isLocked(true).build();
+        when(userRepository.findByUsername("GV001")).thenReturn(Optional.of(user));
+        when(invigilatorRepository.save(any(Invigilator.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var created = lecturerService.createLecturer(validDto().build());
+        assertTrue(created.isActive());
+        assertTrue(user.isLocked());
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test
@@ -296,6 +324,51 @@ class LecturerServiceTest {
     }
 
     @Test
+    void inactiveUpdateLocksTeacherAndReactivationDoesNotUnlockIt() {
+        Invigilator existing = teacher(1L);
+        var user = User.builder().username("GV001").role(new Role(3L, "ROLE_TEACHER")).build();
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(invigilatorRepository.save(any(Invigilator.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findByUsername("GV001")).thenReturn(Optional.of(user));
+
+        var inactive = lecturerService.updateLecturer(1L, validDto().isActive(false).build());
+        assertFalse(inactive.isActive());
+        assertTrue(user.isLocked());
+        var active = lecturerService.updateLecturer(1L, validDto().isActive(true).build());
+        assertTrue(active.isActive());
+        assertTrue(user.isLocked());
+        verify(userRepository, times(1)).save(user);
+    }
+
+    @Test
+    void deactivateLocksOnlyMatchingTeacher() {
+        Invigilator existing = teacher(1L);
+        var user = User.builder().username("GV001").role(new Role(3L, "ROLE_TEACHER")).build();
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(userRepository.findByUsername("GV001")).thenReturn(Optional.of(user));
+        lecturerService.deactivateLecturer(1L);
+        assertFalse(existing.isActive());
+        assertTrue(user.isLocked());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void legacyCrossRoleCollisionRejectsUpdateAndDeactivateWithoutMutation() {
+        Invigilator existing = teacher(1L);
+        var user = User.builder().username("GV001").role(new Role(2L, "ROLE_EXAM_OFFICER")).build();
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(userRepository.findByUsername("GV001")).thenReturn(Optional.of(user));
+        assertThrows(BusinessException.class,
+                () -> lecturerService.updateLecturer(1L, validDto().isActive(false).build()));
+        assertThrows(BusinessException.class, () -> lecturerService.deactivateLecturer(1L));
+        assertTrue(existing.isActive());
+        assertEquals("Giảng viên 1", existing.getFullName());
+        assertFalse(user.isLocked());
+        verify(invigilatorRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Ngừng phân công giảng viên không tồn tại -> ResourceNotFoundException")
     void deactivateLecturer_NotFound() {
         when(invigilatorRepository.findById(99L)).thenReturn(Optional.empty());
@@ -447,6 +520,67 @@ class LecturerServiceTest {
     }
 
     @Test
+    void sameDayBusyBatchValidatesAllSlotsAndSavesOnlyOnce() {
+        configureBusyTimeWindow(2, 3);
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(teacher(1L)));
+
+        lecturerService.registerBusyTimes(1L, BUSY_DATE, List.of(2, 3), "Họp khoa");
+
+        verify(busyTimeRepository).saveAllAndFlush(argThat(rows -> {
+            var entries = new java.util.ArrayList<LecturerBusyTime>();
+            rows.forEach(entries::add);
+            return entries.size() == 2
+                    && entries.stream().map(LecturerBusyTime::getBusySlot).toList().equals(List.of(2, 3))
+                    && entries.stream().allMatch(row -> row.getTeacherId().equals(1L)
+                            && row.getBusyDate().equals(BUSY_DATE) && "Họp khoa".equals(row.getReason())
+                            && row.getCreatedAt() == null);
+        }));
+        verify(busyTimeRepository, never()).save(any());
+    }
+
+    @Test
+    void sameDayBusyBatchWithExistingSecondSlotNeverPersistsFirstSlot() {
+        configureBusyTimeWindow(1, 3);
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(teacher(1L)));
+        doReturn(false).when(busyTimeRepository).existsByTeacherIdAndBusyDateAndBusySlot(1L, BUSY_DATE, 1);
+        doReturn(true).when(busyTimeRepository).existsByTeacherIdAndBusyDateAndBusySlot(1L, BUSY_DATE, 3);
+
+        assertThrows(BusinessException.class,
+                () -> lecturerService.registerBusyTimes(1L, BUSY_DATE, List.of(1, 3), null));
+
+        verify(busyTimeRepository).existsByTeacherIdAndBusyDateAndBusySlot(1L, BUSY_DATE, 1);
+        verify(busyTimeRepository, never()).saveAllAndFlush(anyList());
+        verify(busyTimeRepository, never()).save(any());
+    }
+
+    @Test
+    void sameDayBusyBatchRejectsDuplicateSelectionsBeforeCheckingStorage() {
+        assertThrows(BusinessException.class,
+                () -> lecturerService.registerBusyTimes(1L, BUSY_DATE, List.of(1, 1), null));
+        verifyNoInteractions(invigilatorRepository, timeframeRepository, busyTimeRepository);
+    }
+
+    @Test
+    void busyReasonBeyondColumnLimitIsRejectedBeforePersistence() {
+        var invalid = BusyTimeDTO.builder().teacherId(1L).busyDate(BUSY_DATE)
+                .busySlot(2).reason("a".repeat(256)).build();
+        assertThrows(BusinessException.class, () -> lecturerService.registerBusyTime(invalid));
+        verifyNoInteractions(busyTimeRepository);
+    }
+
+    @Test
+    void busyReasonAtColumnLimitIsPreserved() {
+        configureBusyTimeWindow(2);
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(teacher(1L)));
+        when(busyTimeRepository.save(any(LecturerBusyTime.class))).thenAnswer(inv -> inv.getArgument(0));
+        var reason = "a".repeat(255);
+        var saved = lecturerService.registerBusyTime(BusyTimeDTO.builder()
+                .teacherId(1L).busyDate(BUSY_DATE).busySlot(2).reason(reason).build());
+        assertEquals(reason, saved.getReason());
+        verify(busyTimeRepository).save(any(LecturerBusyTime.class));
+    }
+
+    @Test
     @DisplayName("[UT-5] Chặn đăng ký trùng lặp ca bận trong cùng một ngày")
     void testRegisterBusyTime_DuplicateSameDaySameSlot_Rejected() {
         configureBusyTimeWindow(2);
@@ -508,7 +642,7 @@ class LecturerServiceTest {
         Invigilator teacher = teacher(1L);
         LecturerBusyTime toDelete = LecturerBusyTime.builder().id(10L).teacherId(1L).busyDate(BUSY_DATE).busySlot(1).build();
         LecturerBusyTime remaining = LecturerBusyTime.builder().id(11L).teacherId(1L).busyDate(BUSY_DATE).busySlot(4)
-                .reason("Dạy lớp").build();
+                .reason("Dạy lớp").createdAt(LocalDateTime.of(2029, 12, 20, 8, 30)).build();
 
         when(busyTimeRepository.findByIdAndTeacherId(10L, 1L)).thenReturn(Optional.of(toDelete));
         when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(teacher));
@@ -521,6 +655,7 @@ class LecturerServiceTest {
         assertEquals(1, after.size());
         assertEquals(11L, after.get(0).getId());
         assertEquals(4, after.get(0).getBusySlot());
+        assertEquals(LocalDateTime.of(2029, 12, 20, 8, 30), after.get(0).getCreatedAt());
         assertEquals("GV001", after.get(0).getTeacherCode());
         assertTrue(after.stream().noneMatch(b -> b.getId().equals(10L)));
     }

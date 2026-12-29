@@ -117,6 +117,19 @@ public class StudentFlagDetectionServiceImpl implements StudentFlagDetectionServ
     @Override
     @Transactional(rollbackFor = Exception.class)
     public StudentEnrollmentResponse overrideFlag(Long enrollmentId, OverrideFlagRequest request) {
+        return overrideFlagInternal(enrollmentId, null, request);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public StudentEnrollmentResponse overrideFlag(Long enrollmentId, String semesterId, OverrideFlagRequest request) {
+        if (semesterId == null || semesterId.isBlank()) {
+            throw new BusinessException("Học kỳ không hợp lệ.");
+        }
+        return overrideFlagInternal(enrollmentId, semesterId.trim(), request);
+    }
+
+    private StudentEnrollmentResponse overrideFlagInternal(Long enrollmentId, String semesterId, OverrideFlagRequest request) {
         lockSectionMutation();
         if (request == null || request.getEnrollmentType() == null) {
             throw new BusinessException("Loại cờ đăng ký không được để trống");
@@ -124,6 +137,11 @@ public class StudentFlagDetectionServiceImpl implements StudentFlagDetectionServ
 
         StudentEnrollment enrollment = studentEnrollmentRepository.findById(enrollmentId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy bản ghi đăng ký học phần với ID: " + enrollmentId));
+
+        if (semesterId != null && (enrollment.getSemesterId() == null
+                || !semesterId.equalsIgnoreCase(enrollment.getSemesterId().trim()))) {
+            throw new BusinessException(409, "Bản ghi đăng ký không thuộc học kỳ đã chọn.");
+        }
 
         enrollment.setEnrollmentType(request.getEnrollmentType());
         enrollment.setFlagReason(request.getReason());

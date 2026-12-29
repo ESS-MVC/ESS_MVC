@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -52,6 +54,14 @@ public class StudentImportHelper {
     }
 
     public record SimpleImportRow(int rowNumber, String studentCode, String fullName, String subjectCode) {
+    }
+
+    /** Parsed column positions are shared with the exact existing parser, including split names. */
+    public record WorkbookRows<T>(List<T> rows, Map<String,Integer> columns) {
+        public WorkbookRows {
+            rows = List.copyOf(rows);
+            columns = Map.copyOf(columns);
+        }
     }
 
     private record FullColumnLayout(
@@ -113,8 +123,13 @@ public class StudentImportHelper {
     }
 
     public List<ParsedFullRow> parseFullExcelRows(MultipartFile file) {
+        return parseFullWorkbook(file).rows();
+    }
+
+    public WorkbookRows<ParsedFullRow> parseFullWorkbook(MultipartFile file) {
         validateFile(file, false);
         List<ParsedFullRow> parsedRows = new ArrayList<>();
+        Map<String,Integer> columns;
 
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             Sheet sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : null;
@@ -123,6 +138,7 @@ public class StudentImportHelper {
             }
 
             FullColumnLayout layout = detectColumnLayout(sheet.getRow(0));
+            columns = columnsFor(layout);
             for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (isRowEmpty(row)) {
@@ -141,37 +157,53 @@ public class StudentImportHelper {
         if (parsedRows.isEmpty()) {
             throw new BusinessException("File Excel không được để trống");
         }
-        return parsedRows;
+        return new WorkbookRows<>(parsedRows, columns);
     }
 
     public List<SimpleImportRow> parseAndValidateSimpleRows(MultipartFile file) {
+        var plan = parseSimpleWorkbook(file);
+        var errors = validateSimpleRows(plan.rows());
+        if (!errors.isEmpty()) {
+            ErrorDetail first = errors.getFirst();
+            throw new BusinessException("Dòng " + first.getRow() + ": " + first.getReason());
+        }
+        return plan.rows();
+    }
+
+    public WorkbookRows<SimpleImportRow> parseSimpleWorkbook(MultipartFile file) {
         validateFile(file, true);
         String filename = file.getOriginalFilename();
-        List<SimpleImportRow> rows = (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".csv"))
-                ? parseCsvSimpleRows(file)
+        var workbook = (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".csv"))
+                ? new WorkbookRows<>(parseCsvSimpleRows(file), Map.of("studentCode",0,"fullName",1,"subjectCode",2))
                 : parseExcelSimpleRows(file);
-
-        if (rows.isEmpty()) {
+        if (workbook.rows().isEmpty()) {
             throw new BusinessException("Tệp danh sách sinh viên không có dữ liệu hợp lệ");
         }
+        return workbook;
+    }
 
+    public List<ErrorDetail> validateSimpleRows(List<SimpleImportRow> rows) {
+        List<ErrorDetail> errors = new ArrayList<>();
         Set<String> seenKeys = new HashSet<>();
         for (SimpleImportRow row : rows) {
             String studentCodeError = findStudentCodeValidationError(row.studentCode());
             if (studentCodeError != null) {
-                throw new BusinessException("Dòng " + row.rowNumber() + ": " + studentCodeError + " (" + row.studentCode() + ")");
+                addError(errors, row.rowNumber(), "studentCode", row.studentCode(),
+                        studentCodeError + " (" + row.studentCode() + ")");
             }
             if (row.fullName() == null || row.fullName().isBlank()) {
-                throw new BusinessException("Dòng " + row.rowNumber() + ": Họ và tên không được để trống");
+                addError(errors, row.rowNumber(), "fullName", row.fullName(), "Họ và tên không được để trống");
             }
-            String subjectKey = row.subjectCode() != null ? row.subjectCode().toUpperCase(Locale.ROOT) : "";
-            String uniqueKey = row.studentCode().toUpperCase(Locale.ROOT) + "_" + subjectKey;
-            if (!seenKeys.add(uniqueKey)) {
-                throw new BusinessException("Dòng " + row.rowNumber() + ": Trùng lặp MSSV " + row.studentCode() + " trong file import");
+            if (studentCodeError == null) {
+                String subjectKey = row.subjectCode() != null ? row.subjectCode().toUpperCase(Locale.ROOT) : "";
+                String uniqueKey = row.studentCode().toUpperCase(Locale.ROOT) + "_" + subjectKey;
+                if (!seenKeys.add(uniqueKey)) {
+                    addError(errors, row.rowNumber(), "studentCode", row.studentCode(),
+                            "Trùng lặp MSSV " + row.studentCode() + " trong file import");
+                }
             }
         }
-
-        return rows;
+        return errors;
     }
 
     public void validateFullRow(
@@ -482,8 +514,9 @@ public class StudentImportHelper {
         return rows;
     }
 
-    private List<SimpleImportRow> parseExcelSimpleRows(MultipartFile file) {
+    private WorkbookRows<SimpleImportRow> parseExcelSimpleRows(MultipartFile file) {
         List<SimpleImportRow> rows = new ArrayList<>();
+        Map<String,Integer> columns;
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             Sheet sheet = workbook.getNumberOfSheets() > 0 ? workbook.getSheetAt(0) : null;
             if (sheet == null || sheet.getLastRowNum() < 1) {
@@ -495,6 +528,13 @@ public class StudentImportHelper {
                     || "mã sinh viên".equalsIgnoreCase(getCellValue(header.getCell(1)))
                     || "mssv".equalsIgnoreCase(getCellValue(header.getCell(1))));
             FullColumnLayout layout = hasHeader ? detectColumnLayout(header) : FullColumnLayout.defaultMergedLayout();
+            boolean usesLayout = fullTemplate || layout.splitNameColumns() || layout.subjectCodeCol() >= 0;
+            if (usesLayout) {
+                columns = new LinkedHashMap<>(columnsFor(layout));
+                columns.keySet().retainAll(Set.of("studentCode","fullName","middleName","firstName","subjectCode"));
+            } else {
+                columns = Map.of("studentCode",0,"fullName",1,"subjectCode",2);
+            }
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
@@ -505,7 +545,7 @@ public class StudentImportHelper {
                 String name;
                 String subject;
 
-                if (fullTemplate || layout.splitNameColumns() || layout.subjectCodeCol() >= 0) {
+                if (usesLayout) {
                     mssv = getCellAt(row, layout.studentCodeCol());
                     if (layout.splitNameColumns()) {
                         String middle = getCellAt(row, layout.middleNameCol()).replaceAll("\\s+", " ").trim();
@@ -537,7 +577,26 @@ public class StudentImportHelper {
             log.error("Lỗi khi đọc file Excel sinh viên: {}", ex.getMessage(), ex);
             throw new BusinessException("Lỗi xử lý file Excel sinh viên: " + ex.getMessage());
         }
-        return rows;
+        return new WorkbookRows<>(rows, columns);
+    }
+
+    private Map<String,Integer> columnsFor(FullColumnLayout layout) {
+        Map<String,Integer> columns = new LinkedHashMap<>();
+        columns.put("stt",layout.sttCol());
+        columns.put("studentCode",layout.studentCodeCol());
+        // When only split names exist, correcting the given-name cell also restores the full name.
+        columns.put("fullName",layout.fullNameCol() >= 0 ? layout.fullNameCol() : layout.firstNameCol());
+        if (layout.middleNameCol() >= 0) columns.put("middleName",layout.middleNameCol());
+        if (layout.fullNameCol() >= 0 && layout.firstNameCol() >= 0) columns.put("firstName",layout.firstNameCol());
+        columns.put("dateOfBirth",layout.dobCol());
+        columns.put("gender",layout.genderCol());
+        columns.put("className",layout.classNameCol());
+        columns.put("faculty",layout.facultyCol());
+        columns.put("subjectCode",layout.subjectCodeCol());
+        columns.put("subjectName",layout.subjectNameCol());
+        columns.put("courseClassCode",layout.courseClassCodeCol());
+        columns.entrySet().removeIf(entry -> entry.getValue() < 0);
+        return columns;
     }
 
     private boolean isSimpleHeader(List<String> columns) {

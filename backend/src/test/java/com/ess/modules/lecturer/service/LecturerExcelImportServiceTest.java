@@ -3,6 +3,7 @@ package com.ess.modules.lecturer.service;
 import com.ess.common.dto.ExcelImportResultDTO;
 import com.ess.common.exception.BusinessException;
 import com.ess.modules.auth.entity.Role;
+import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.RoleRepository;
 import com.ess.modules.auth.repository.UserRepository;
 import com.ess.modules.lecturer.entity.Invigilator;
@@ -97,6 +98,63 @@ class LecturerExcelImportServiceTest {
     }
 
     @Test
+    void previewDoesNotProvisionAndKeepsExactBigintColumnEditable() throws IOException {
+        var file = buildExcel(headersWithDepartment(), List.of(
+                List.of("GV101", "Test A", "1", "testa@qnu.edu.vn", "", "8", "9223372036854775807")));
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        var preview = importService.previewLecturersExcel(file);
+        assertThat(preview.clean()).isTrue();
+        assertThat(preview.totalRows()).isEqualTo(1);
+        assertThat(preview.columns()).containsEntry("departmentId", 6);
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
+        org.mockito.Mockito.verifyNoInteractions(roleRepository, passwordEncoder);
+    }
+
+    @Test
+    void applyRevalidatesAgainstNewRoleCollisionAfterCleanPreview() throws IOException {
+        var file = buildExcel(LecturerExcelImportService.REQUIRED_HEADERS, List.of(
+                List.of("GV101", "Test A", "1", "testa@qnu.edu.vn", "", "8")));
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        var other = User.builder().username("GV101").role(new Role(1L, "ROLE_ADMIN")).build();
+        when(userRepository.findByUsername("GV101")).thenReturn(Optional.empty(), Optional.of(other));
+        assertThat(importService.previewLecturersExcel(file).clean()).isTrue();
+        var result = importService.importLecturersFromExcel(file);
+        assertThat(result.getImportedRows()).isZero();
+        assertThat(result.getFailedRows()).isEqualTo(1);
+        assertThat(result.getErrors()).singleElement().satisfies(error ->
+                assertThat(error.getField()).isEqualTo("teacherCode"));
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
+        org.mockito.Mockito.verifyNoInteractions(roleRepository, passwordEncoder);
+    }
+
+    @Test
+    void roundedNumericDepartmentCannotBeAcceptedByPreview() throws IOException {
+        byte[] bytes;
+        try (var workbook = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("GiangVien");
+            var header = sheet.createRow(0);
+            var headers = headersWithDepartment();
+            for (int i = 0; i < headers.size(); i++) header.createCell(i).setCellValue(headers.get(i));
+            var row = sheet.createRow(1);
+            List<String> values = List.of("GV101", "Test A", "1", "testa@qnu.edu.vn", "", "8");
+            for (int i = 0; i < values.size(); i++) row.createCell(i).setCellValue(values.get(i));
+            row.createCell(6).setCellValue(9_223_372_036_854_776_000d);
+            workbook.write(out); bytes = out.toByteArray();
+        }
+        var file = new MockMultipartFile("file", "lecturers.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        var result = importService.previewLecturersExcel(file);
+        assertThat(result.clean()).isFalse();
+        assertThat(result.failedRows()).isEqualTo(1);
+        assertThat(result.issues()).singleElement().satisfies(issue -> assertThat(issue.field()).isEqualTo("departmentId"));
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
+    }
+
+    @Test
     void optionalDepartmentUsesExactBigintAndDoesNotInferFromFaculty() throws IOException {
         var file = buildExcel(headersWithDepartment(), List.of(
                 List.of("GV101", "Test A", "1", "testa@qnu.edu.vn", "", "8", "9223372036854775807"),
@@ -104,7 +162,8 @@ class LecturerExcelImportServiceTest {
         when(invigilatorRepository.findAll()).thenReturn(List.of());
         when(invigilatorRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
         when(roleRepository.findByRoleName("ROLE_TEACHER")).thenReturn(Optional.of(new Role(3L, "ROLE_TEACHER")));
-        when(userRepository.existsByUsername(anyString())).thenReturn(true);
+        when(userRepository.findByUsername(anyString())).thenAnswer(inv -> Optional.of(
+                User.builder().username(inv.getArgument(0)).role(new Role(3L, "ROLE_TEACHER")).build()));
 
         var result = importService.importLecturersFromExcel(file);
 
@@ -115,6 +174,29 @@ class LecturerExcelImportServiceTest {
             return saved.size() == 2 && Long.valueOf(Long.MAX_VALUE).equals(saved.get(0).getDepartmentId())
                     && saved.get(1).getDepartmentId() == null;
         }));
+    }
+
+    @Test
+    void roleCollisionReportsRowAndRejectsEntireWorkbookBeforeWriting() throws IOException {
+        var file = buildExcel(LecturerExcelImportService.REQUIRED_HEADERS, List.of(
+                List.of("GV101", "GV A", "1", "a@qnu.edu.vn", "", "8"),
+                List.of("GV102", "GV B", "1", "b@qnu.edu.vn", "", "8")));
+        var other = User.builder().username("GV102").role(new Role(1L, "ROLE_ADMIN")).build();
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByUsername(anyString())).thenAnswer(inv ->
+                "GV102".equals(inv.getArgument(0)) ? Optional.of(other) : Optional.empty());
+
+        var result = importService.importLecturersFromExcel(file);
+        assertThat(result.getTotalRows()).isEqualTo(2);
+        assertThat(result.getImportedRows()).isZero();
+        assertThat(result.getFailedRows()).isEqualTo(1);
+        assertThat(result.getErrors()).singleElement().satisfies(error -> {
+            assertThat(error.getRow()).isEqualTo(3);
+            assertThat(error.getField()).isEqualTo("teacherCode");
+        });
+        assertThat(other.isLocked()).isFalse();
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
     }
 
     @ParameterizedTest
@@ -173,7 +255,8 @@ class LecturerExcelImportServiceTest {
             when(invigilatorRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
             when(roleRepository.findByRoleName("ROLE_TEACHER"))
                     .thenReturn(Optional.of(new Role(3L, "ROLE_TEACHER")));
-            when(userRepository.existsByUsername("GV101")).thenReturn(true);
+            when(userRepository.findByUsername("GV101")).thenReturn(Optional.of(
+                    User.builder().username("GV101").role(new Role(3L, "ROLE_TEACHER")).isLocked(true).build()));
             var seen = new java.util.HashSet<java.util.UUID>();
             when(passwordEncoder.encode(any(CharSequence.class))).thenAnswer(call -> {
                 java.util.UUID token;
@@ -402,7 +485,7 @@ class LecturerExcelImportServiceTest {
             });
             when(roleRepository.findByRoleName("ROLE_TEACHER"))
                     .thenReturn(Optional.of(new Role(3L, "ROLE_TEACHER")));
-            when(userRepository.existsByUsername(anyString())).thenReturn(false);
+            when(userRepository.findByUsername(anyString())).thenReturn(Optional.empty());
             when(passwordEncoder.encode(any(CharSequence.class))).thenReturn("hashed");
 
             ExcelImportResultDTO result = importService.importLecturersFromExcel(file);

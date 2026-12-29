@@ -42,6 +42,27 @@ class LecturerBusyTimeControllerTest {
         assertEquals(false, model.getAttribute("canManageBusy"));
     }
 
+    @Test
+    void missingSlotAndOverlongReasonFailValidationAndCannotSave() {
+        when(lecturer.getLecturerById(4L)).thenReturn(LecturerDTO.builder().id(4L).teacherCode("GV004").build());
+        when(lecturer.getBusyTimes(4L)).thenReturn(List.of());
+        var form = new LecturerBusyTimeController.BusyForm();
+        form.setBusyDate(java.time.LocalDate.of(2030, 1, 15));
+        form.setReason("a".repeat(256));
+        var errors = new org.springframework.validation.BeanPropertyBindingResult(form, "busyForm");
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            new org.springframework.validation.beanvalidation.SpringValidatorAdapter(factory.getValidator())
+                    .validate(form, errors);
+        }
+        assertTrue(errors.hasFieldErrors("busySlot"));
+        assertTrue(errors.hasFieldErrors("reason"));
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        assertEquals("mvc/catalog/busy-times", controller.register(4L, form, errors,
+                principal("gv004", "TEACHER"), new ExtendedModelMap(), response, new RedirectAttributesModelMap()));
+        assertEquals(400, response.getStatus());
+        verify(lecturer, never()).registerBusyTime(any());
+    }
+
     private UsernamePasswordAuthenticationToken principal(String name, String role) {
         return new UsernamePasswordAuthenticationToken(name, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
     }

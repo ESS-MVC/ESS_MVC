@@ -310,6 +310,34 @@ class RoomServiceTest {
     }
 
     @Test
+    void importRejectsNonPositiveFloorWithoutSavingOtherwiseValidRows() throws IOException {
+        MockMultipartFile file = createExcel(
+                new String[]{"Mã phòng", "Sức chứa", "Loại phòng", "Tòa nhà", "Tầng"},
+                new Object[]{"A101",40,"STANDARD","A",1},
+                new Object[]{"A102",40,"STANDARD","A",0},
+                new Object[]{"A103",40,"STANDARD","A",-1});
+        var exception = assertThrows(BusinessException.class, () -> roomService.importRoomsExcel(file));
+        List<ErrorDetail> errors = errorsOf(exception);
+        assertEquals(2, errors.size());
+        assertTrue(errors.stream().allMatch(error -> "floor".equals(error.getField())));
+        assertEquals(List.of(3,4),errors.stream().map(ErrorDetail::getRow).toList());
+        verify(roomRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void roomValidatorRejectsNonPositiveFloorButKeepsOptionalDefault() {
+        RoomValidator validator = new RoomValidator();
+        RoomDTO dto=RoomDTO.builder().roomCode("A101").capacity(40).floor(0).build();
+        assertThrows(BusinessException.class, () -> validator.validateRoomCapacity(dto));
+        dto.setFloor(-1);
+        assertThrows(BusinessException.class, () -> validator.validateRoomCapacity(dto));
+        dto.setFloor(1);
+        assertDoesNotThrow(() -> validator.validateRoomCapacity(dto));
+        dto.setFloor(null);
+        assertDoesNotThrow(() -> validator.validateRoomCapacity(dto));
+    }
+
+    @Test
     @DisplayName("Kiểm tra RoomValidator chặn phòng có sức chứa <= 0")
     void testRoomValidator_InvalidCapacity_ThrowsException() {
         RoomValidator validator = new RoomValidator();

@@ -3,15 +3,14 @@ package com.ess.mvc.catalog;
 import com.ess.common.enums.RoomType;
 import com.ess.common.exception.BusinessException;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
-import com.ess.modules.room.controller.RoomController;
 import com.ess.modules.room.dto.RoomDTO;
 import com.ess.modules.room.entity.Room;
 import com.ess.modules.room.repository.RoomRepository;
 import com.ess.modules.room.service.InlineEditServiceImpl;
+import com.ess.modules.room.service.CatalogIdentityGuard;
 import com.ess.modules.room.service.RoomService;
 import com.ess.modules.room.service.RoomValidator;
 import com.ess.modules.schedule.dto.InlineEditDTO;
-import com.ess.modules.student.controller.SubjectController;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.entity.Subject;
 import com.ess.modules.student.repository.StudentRegistrationRepository;
@@ -35,18 +34,17 @@ class CampusCatalogWriteBoundaryTest {
     private final SubjectRepository subjects = mock(SubjectRepository.class);
     private final RoomService roomService = new RoomService(rooms, mock(RoomValidator.class));
     private final SubjectServiceImpl subjectService = new SubjectServiceImpl(subjects, rooms,
-            mock(StudentRegistrationRepository.class));
+            mock(StudentRegistrationRepository.class), mock(CatalogIdentityGuard.class));
 
     @Test
     void restRoomCreateRejectsLegacyAndRetainsThreeCampusTypes() {
-        var rest = new RoomController(roomService);
         for (RoomType forbidden : List.of(RoomType.DRAWING, RoomType.AUDITORIUM)) {
-            assertThrows(BusinessException.class, () -> rest.createRoom(roomDto(forbidden)));
+            assertThrows(BusinessException.class, () -> roomService.createRoom(roomDto(forbidden)));
         }
         verify(rooms, never()).save(any());
         when(rooms.save(any())).thenAnswer(call -> call.getArgument(0));
         for (RoomType allowed : List.of(RoomType.LAB, RoomType.STANDARD, RoomType.COMPUTER_ROOM)) {
-            assertEquals(201, rest.createRoom(roomDto(allowed)).getStatusCode().value());
+            assertEquals(allowed, roomService.createRoom(roomDto(allowed)).getRoomType());
         }
         verify(rooms, times(3)).save(any());
     }
@@ -56,43 +54,41 @@ class CampusCatalogWriteBoundaryTest {
         var old = Room.builder().id(7L).roomCode("R").capacity(40).roomType("DRAWING").isActive(true).build();
         when(rooms.findById(7L)).thenReturn(Optional.of(old));
         when(rooms.save(any())).thenAnswer(call -> call.getArgument(0));
-        var rest = new RoomController(roomService);
-        assertEquals(200, rest.updateRoom(7L, roomDto(RoomType.DRAWING)).getStatusCode().value());
+        assertEquals(RoomType.DRAWING, roomService.updateRoom(7L, roomDto(RoomType.DRAWING)).getRoomType());
         assertEquals("DRAWING", old.getRoomType());
-        assertThrows(BusinessException.class, () -> rest.updateRoom(7L, roomDto(RoomType.AUDITORIUM)));
+        assertThrows(BusinessException.class, () -> roomService.updateRoom(7L, roomDto(RoomType.AUDITORIUM)));
         assertEquals("DRAWING", old.getRoomType());
         var inline = new InlineEditServiceImpl(rooms, subjects, mock(StudentRepository.class),
-                mock(InvigilatorRepository.class));
+                mock(InvigilatorRepository.class), mock(CatalogIdentityGuard.class));
         assertFalse(inline.applyInlineEdit(roomTypeEdit("AUDITORIUM")).isValid());
         assertEquals("DRAWING", old.getRoomType());
         assertTrue(inline.applyInlineEdit(roomTypeEdit("LAB")).isValid());
         assertEquals("LAB", old.getRoomType());
         assertFalse(inline.applyInlineEdit(roomTypeEdit("DRAWING")).isValid());
         assertEquals("LAB", old.getRoomType());
-        assertThrows(BusinessException.class, () -> rest.updateRoom(7L, roomDto(RoomType.DRAWING)));
+        assertThrows(BusinessException.class, () -> roomService.updateRoom(7L, roomDto(RoomType.DRAWING)));
     }
 
     @Test
     void roomExcelRejectsMixedNewLegacyRowsAtomically() throws IOException {
         var xlsx = excel(List.of("Code", "Capacity", "Type", "Building", "Floor"),
                 List.of(List.of("A1","50","LAB","A","1"), List.of("A2","40","AUDITORIUM","A","1")));
-        assertThrows(BusinessException.class, () -> new RoomController(roomService).importRoomsExcel(xlsx));
+        assertThrows(BusinessException.class, () -> roomService.importRoomsExcel(xlsx));
         verify(rooms, never()).saveAll(any());
     }
 
     @Test
     void subjectRestCreateRejectsLegacyFormatAndRequirementAndWrongPracticalRoom() {
-        var rest = new SubjectController(subjectService);
         for (String[] invalid : new String[][] {
                 {"THEORY","NONE"}, {"ESSAY","DRAWING"}, {"ESSAY","SPECIAL_ROOM"},
                 {"ORAL","COMPUTER_ROOM"}, {"COMPUTER_PRACTICE","NONE"}, {"COMPUTER_PRACTICE","COMPUTER_ROOM"}}) {
-            assertThrows(BusinessException.class, () -> rest.createSubject(subjectDto(invalid[0], invalid[1])));
+            assertThrows(BusinessException.class, () -> subjectService.createSubject(subjectDto(invalid[0], invalid[1])));
         }
         verify(subjects, never()).save(any());
         when(subjects.save(any())).thenAnswer(call -> call.getArgument(0));
         for (String[] allowed : new String[][] {{"ORAL","LAB"}, {"COMPUTER_PRACTICE","LAB"},
                 {"ESSAY","NONE"}, {"MULTIPLE_CHOICE","NONE"}}) {
-            assertEquals(201, rest.createSubject(subjectDto(allowed[0], allowed[1])).getStatusCode().value());
+            assertEquals(allowed[0], subjectService.createSubject(subjectDto(allowed[0], allowed[1])).getExamFormat());
         }
     }
 
@@ -102,18 +98,17 @@ class CampusCatalogWriteBoundaryTest {
                 .examFormat("ORAL").specialRoomRequirement("COMPUTER_ROOM").defaultDuration(60).build();
         when(subjects.findByIdForUpdate(9L)).thenReturn(Optional.of(old));
         when(subjects.save(any())).thenAnswer(call -> call.getArgument(0));
-        var rest = new SubjectController(subjectService);
         var metadataOnly = subjectDto("ORAL","COMPUTER_ROOM");
         metadataOnly.setSubjectName("updated");
-        assertEquals(200, rest.updateSubject(9L, metadataOnly).getStatusCode().value());
+        assertEquals("updated", subjectService.updateSubject(9L, metadataOnly).getSubjectName());
         assertEquals("updated", old.getSubjectName());
         assertEquals("COMPUTER_ROOM", old.getSpecialRoomRequirement());
-        assertThrows(BusinessException.class, () -> rest.updateSubject(9L, subjectDto("COMPUTER_PRACTICE","COMPUTER_ROOM")));
+        assertThrows(BusinessException.class, () -> subjectService.updateSubject(9L, subjectDto("COMPUTER_PRACTICE","COMPUTER_ROOM")));
         assertEquals("ORAL", old.getExamFormat());
         assertEquals("COMPUTER_ROOM", old.getSpecialRoomRequirement());
-        assertEquals(200, rest.updateSubject(9L, subjectDto("ORAL","LAB")).getStatusCode().value());
+        assertEquals("LAB", subjectService.updateSubject(9L, subjectDto("ORAL","LAB")).getSpecialRoomRequirement());
         assertEquals("LAB", old.getSpecialRoomRequirement());
-        assertThrows(BusinessException.class, () -> rest.updateSubject(9L, subjectDto("ORAL","COMPUTER_ROOM")));
+        assertThrows(BusinessException.class, () -> subjectService.updateSubject(9L, subjectDto("ORAL","COMPUTER_ROOM")));
     }
 
     @Test
@@ -121,7 +116,9 @@ class CampusCatalogWriteBoundaryTest {
         var xlsx = excel(SubjectServiceImpl.REQUIRED_HEADERS, List.of(
                 List.of("S1","Example","CNTT","ORAL","LAB","60","20","false"),
                 List.of("S2","Example","CNTT","ESSAY","DRAWING","60","20","false")));
-        assertEquals(400, new SubjectController(subjectService).importSubjectsExcel(xlsx).getStatusCode().value());
+        var legacyResult = subjectService.importSubjectsFromExcel(xlsx);
+        assertEquals(1, legacyResult.getFailedRows());
+        assertEquals(0, legacyResult.getImportedRows());
         assertEquals(1, subjectService.importCampusSubjectsFromExcel(xlsx).getFailedRows());
         verify(subjects, never()).saveAll(any());
     }

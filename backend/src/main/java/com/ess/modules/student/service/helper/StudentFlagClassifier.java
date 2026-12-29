@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -108,15 +109,47 @@ public class StudentFlagClassifier {
      * instead of hardcoding any fixed faculty name or subject prefix.
      */
     public List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Map<String, Subject> subjectsByCode) {
+        return classifyStudentDTOs(studentList, subjectsByCode, this::extractDtoCohort, this::cleanFacultyName);
+    }
+
+    /** Exact same classification and tie iteration; only memoize pure normalization per management request. */
+    public List<StudentDTO> classifyManagementStudentDTOs(List<StudentDTO> studentList,
+                                                          Map<String, Subject> subjectsByCode) {
+        record CohortKey(String cohort, String classGroup, String mssv) {}
+        record FacultyKey(String faculty, Locale locale) {}
+        Map<CohortKey, Optional<CohortToken>> cohorts = new HashMap<>();
+        Map<FacultyKey, String> faculties = new HashMap<>();
+        Function<StudentDTO, CohortToken> cohortReader = dto -> {
+            var key = new CohortKey(dto.getCohort(), dto.getClassGroup(), dto.getMssv());
+            Optional<CohortToken> hit = cohorts.get(key);
+            if (hit != null) return hit.orElse(null);
+            CohortToken value = extractDtoCohort(dto);
+            if (cohorts.size() < 32_768) cohorts.put(key, Optional.ofNullable(value));
+            return value;
+        };
+        Function<String, String> facultyReader = faculty -> {
+            var key = new FacultyKey(faculty, Locale.getDefault());
+            String hit = faculties.get(key);
+            if (hit != null) return hit;
+            String value = cleanFacultyName(faculty);
+            if (faculties.size() < 4_096) faculties.put(key, value);
+            return value;
+        };
+        return classifyStudentDTOs(studentList, subjectsByCode, cohortReader, facultyReader);
+    }
+
+    private List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Map<String, Subject> subjectsByCode,
+                                                 Function<StudentDTO, CohortToken> cohortReader,
+                                                 Function<String, String> facultyReader) {
         if (studentList == null || studentList.isEmpty()) {
             return studentList;
         }
 
-        Integer referenceCohort = resolveReferenceCohort(studentList);
-        Map<String, String> subjectHostFaculties = resolveHostFacultiesBySubject(studentList);
+        Integer referenceCohort = resolveReferenceCohort(studentList, cohortReader);
+        Map<String, String> subjectHostFaculties = resolveHostFacultiesBySubject(studentList, facultyReader);
         String batchHostFaculty = findDominantValue(studentList.stream()
                 .map(StudentDTO::getFaculty)
-                .map(this::cleanFacultyName)
+                .map(facultyReader)
                 .filter(s -> !s.isEmpty())
                 .toList());
 
@@ -126,7 +159,7 @@ public class StudentFlagClassifier {
                 continue;
             }
 
-            CohortToken studentCohort = extractDtoCohort(dto);
+            CohortToken studentCohort = cohortReader.apply(dto);
             if (studentCohort != null && referenceCohort != null && studentCohort.scheme() == CohortScheme.K_COHORT) {
                 if (studentCohort.value() < referenceCohort) {
                     dto.setRetake(true);
@@ -143,7 +176,7 @@ public class StudentFlagClassifier {
                 }
             }
 
-            String studentFacultyClean = cleanFacultyName(dto.getFaculty());
+            String studentFacultyClean = facultyReader.apply(dto.getFaculty());
             if (!studentFacultyClean.isEmpty()) {
                 String expectedFaculty = dto.getSubjectCode() != null
                         ? subjectHostFaculties.getOrDefault(dto.getSubjectCode(), batchHostFaculty)
@@ -279,13 +312,13 @@ public class StudentFlagClassifier {
         return null;
     }
 
-    private Integer resolveReferenceCohort(List<StudentDTO> studentList) {
+    private Integer resolveReferenceCohort(List<StudentDTO> studentList, Function<StudentDTO, CohortToken> cohortReader) {
         if (configuredReferenceCohort != null && configuredReferenceCohort > 0) {
             return configuredReferenceCohort;
         }
         Map<Integer, Integer> frequency = new HashMap<>();
         for (StudentDTO dto : studentList) {
-            CohortToken token = extractDtoCohort(dto);
+            CohortToken token = cohortReader.apply(dto);
             if (token != null && token.scheme() == CohortScheme.K_COHORT) {
                 frequency.merge(token.value(), 1, Integer::sum);
             }
@@ -300,11 +333,11 @@ public class StudentFlagClassifier {
                 .orElse(null);
     }
 
-    private Map<String, String> resolveHostFacultiesBySubject(List<StudentDTO> studentList) {
+    private Map<String, String> resolveHostFacultiesBySubject(List<StudentDTO> studentList, Function<String, String> facultyReader) {
         Map<String, List<String>> grouped = new HashMap<>();
         for (StudentDTO dto : studentList) {
             String subjectCode = dto.getSubjectCode();
-            String cleanFaculty = cleanFacultyName(dto.getFaculty());
+            String cleanFaculty = facultyReader.apply(dto.getFaculty());
             if (subjectCode != null && !subjectCode.isBlank() && !cleanFaculty.isEmpty()) {
                 grouped.computeIfAbsent(subjectCode, k -> new java.util.ArrayList<>()).add(cleanFaculty);
             }

@@ -51,9 +51,6 @@ class TeacherWithdrawalMvcControllerTest {
         @Bean AuthService authService() { return mock(AuthService.class); }
         @Bean AuthSessionService authSessionService() { return mock(AuthSessionService.class); }
         @Bean TeacherPortalService teacherPortal() { return mock(TeacherPortalService.class); }
-        @Bean TeacherPortalController legacyReadExports(TeacherPortalService teacherPortal) {
-            return new TeacherPortalController(teacherPortal, teacherPortal);
-        }
         @Bean MaintenanceModeFilter maintenance() { return new MaintenanceModeFilter(); }
         @Bean RateLimitingFilter rateLimiter() { return new RateLimitingFilter(); }
     }

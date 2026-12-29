@@ -45,4 +45,8 @@ public class ScheduleRequestDTO {
     @Min(value = 1, message = "Số phương án lịch thi phải lớn hơn hoặc bằng 1")
     @Max(value = 20, message = "Số phương án lịch thi không được vượt quá 20")
     private Integer solutionCount;
+
+    @Min(value = 1, message = "Số giám thị trắc nghiệm phải là 1 hoặc 2")
+    @Max(value = 2, message = "Số giám thị trắc nghiệm phải là 1 hoặc 2")
+    private Integer mcqProctors;
 }

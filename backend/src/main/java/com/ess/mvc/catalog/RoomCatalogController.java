@@ -8,7 +8,6 @@ import com.ess.modules.room.service.RoomService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -16,7 +15,6 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
@@ -68,6 +66,14 @@ public class RoomCatalogController {
         return form(null, model);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER')")
+    public String detail(@PathVariable Long id, Model model) {
+        model.addAttribute("form", service.getRoomById(id));
+        model.addAttribute("readOnly", true);
+        return form(id, model);
+    }
+
     @GetMapping("/{id}/edit")
     @PreAuthorize("hasRole('EXAM_OFFICER')")
     public String editForm(@PathVariable Long id, Model model) {
@@ -111,6 +117,7 @@ public class RoomCatalogController {
 
     private String form(Long id, Model model) {
         model.addAttribute("id", id);
+        if (!model.containsAttribute("readOnly")) model.addAttribute("readOnly", false);
         model.addAttribute("formRoomTypes", formTypes(id != null));
         return CatalogUi.VIEW + "room-form";
     }
@@ -120,14 +127,6 @@ public class RoomCatalogController {
     public String delete(@PathVariable Long id, RedirectAttributes flash) {
         service.deleteRoom(id);
         flash.addFlashAttribute("notice", "Đã xóa phòng thi.");
-        return BACK;
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('EXAM_OFFICER')")
-    public String importExcel(@RequestParam("file") MultipartFile file, RedirectAttributes flash) {
-        try { flash.addFlashAttribute("notice", "Đã nhập " + service.importRoomsExcel(file) + " phòng thi."); }
-        catch (BusinessException error) { CatalogUi.flashBusinessError(flash, error); }
         return BACK;
     }
 

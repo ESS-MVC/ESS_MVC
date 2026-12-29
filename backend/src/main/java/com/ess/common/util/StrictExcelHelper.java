@@ -21,7 +21,7 @@ import java.util.Map;
 
 public final class StrictExcelHelper {
 
-    private static final DataFormatter DATA_FORMATTER = new DataFormatter();
+    private static final ThreadLocal<DataFormatter> DATA_FORMATTER = ThreadLocal.withInitial(DataFormatter::new);
 
     private StrictExcelHelper() {
     }
@@ -134,7 +134,7 @@ public final class StrictExcelHelper {
         if (cell == null) {
             return "";
         }
-        return DATA_FORMATTER.formatCellValue(cell).trim();
+        return DATA_FORMATTER.get().formatCellValue(cell).trim();
     }
 
     public static boolean isRowBlank(Row row, Map<String, Integer> headerIndexMap) {

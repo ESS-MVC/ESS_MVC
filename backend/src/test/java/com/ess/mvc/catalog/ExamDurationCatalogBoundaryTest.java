@@ -5,8 +5,8 @@ import com.ess.common.util.ExamDurationPolicy;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.room.repository.RoomRepository;
 import com.ess.modules.room.service.InlineEditServiceImpl;
+import com.ess.modules.room.service.CatalogIdentityGuard;
 import com.ess.modules.schedule.dto.InlineEditDTO;
-import com.ess.modules.student.controller.SubjectController;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.entity.Subject;
 import com.ess.modules.student.repository.StudentRegistrationRepository;
@@ -30,8 +30,7 @@ import static org.mockito.Mockito.*;
 class ExamDurationCatalogBoundaryTest {
     private final RoomRepository rooms = mock(RoomRepository.class);
     private final SubjectRepository subjects = mock(SubjectRepository.class);
-    private final SubjectServiceImpl service = new SubjectServiceImpl(subjects, rooms, mock(StudentRegistrationRepository.class));
-    private final SubjectController rest = new SubjectController(service);
+    private final SubjectServiceImpl service = new SubjectServiceImpl(subjects, rooms, mock(StudentRegistrationRepository.class), mock(CatalogIdentityGuard.class));
     private static final List<Integer> INVALID = List.of(59, 75, 105, 121);
 
     @Test
@@ -40,13 +39,13 @@ class ExamDurationCatalogBoundaryTest {
         for (int duration : INVALID) {
             assertFalse(ExamDurationPolicy.allowed(duration));
             assertEquals(ExamDurationPolicy.ERROR,
-                    assertThrows(BusinessException.class, () -> rest.createSubject(dto(duration))).getMessage());
+                    assertThrows(BusinessException.class, () -> service.createSubject(dto(duration))).getMessage());
         }
-        assertThrows(BusinessException.class, () -> rest.createSubject(dto(null)));
+        assertThrows(BusinessException.class, () -> service.createSubject(dto(null)));
         verify(subjects, never()).save(any());
         when(subjects.save(any())).thenAnswer(call -> call.getArgument(0));
         for (int duration : ExamDurationPolicy.options()) {
-            assertEquals(201, rest.createSubject(dto(duration)).getStatusCode().value());
+            assertEquals(duration, service.createSubject(dto(duration)).getDefaultDuration());
         }
         verify(subjects, times(3)).save(any());
     }
@@ -57,16 +56,16 @@ class ExamDurationCatalogBoundaryTest {
                 .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(75).expectedStudents(20).build();
         when(subjects.findByIdForUpdate(9L)).thenReturn(Optional.of(old));
         when(subjects.save(any())).thenAnswer(call -> call.getArgument(0));
-        assertEquals(200, rest.updateSubject(9L, dto(null)).getStatusCode().value());
+        assertEquals(75, service.updateSubject(9L, dto(null)).getDefaultDuration());
         assertEquals(75, old.getDefaultDuration());
-        assertEquals(200, rest.updateSubject(9L, dto(75)).getStatusCode().value());
+        assertEquals(75, service.updateSubject(9L, dto(75)).getDefaultDuration());
         for (int duration : List.of(59, 105, 121)) {
-            assertThrows(BusinessException.class, () -> rest.updateSubject(9L, dto(duration)));
+            assertThrows(BusinessException.class, () -> service.updateSubject(9L, dto(duration)));
             assertEquals(75, old.getDefaultDuration());
         }
-        assertEquals(200, rest.updateSubject(9L, dto(90)).getStatusCode().value());
+        assertEquals(90, service.updateSubject(9L, dto(90)).getDefaultDuration());
         assertEquals(90, old.getDefaultDuration());
-        assertThrows(BusinessException.class, () -> rest.updateSubject(9L, dto(75)));
+        assertThrows(BusinessException.class, () -> service.updateSubject(9L, dto(75)));
         assertEquals(90, old.getDefaultDuration());
     }
 
@@ -81,10 +80,9 @@ class ExamDurationCatalogBoundaryTest {
     @Test
     void bothExcelEntrypointsRejectMixedDurationsWithoutSavingAndAcceptAllThreeValidValues() throws IOException {
         var mixed = workbook(List.of(60, 59, 75, 105, 121, 90, 120));
-        var response = rest.importSubjectsExcel(mixed);
-        assertEquals(400, response.getStatusCode().value());
-        assertEquals(4, response.getBody().getData().getFailedRows());
-        assertEquals(0, response.getBody().getData().getImportedRows());
+        var response = service.importSubjectsFromExcel(mixed);
+        assertEquals(4, response.getFailedRows());
+        assertEquals(0, response.getImportedRows());
         var mvcResult = service.importCampusSubjectsFromExcel(mixed);
         assertEquals(4, mvcResult.getFailedRows());
         assertEquals(4, mvcResult.getErrors().size());
@@ -107,7 +105,7 @@ class ExamDurationCatalogBoundaryTest {
         when(subjects.findById(9L)).thenReturn(Optional.of(old));
         when(subjects.findAll()).thenReturn(List.of(old));
         var inline = new InlineEditServiceImpl(rooms, subjects, mock(StudentRepository.class),
-                mock(InvigilatorRepository.class));
+                mock(InvigilatorRepository.class), mock(CatalogIdentityGuard.class));
         assertTrue(inline.scanMasterData().getIssues().stream().anyMatch(issue -> "defaultDuration".equals(issue.getFieldName())));
         for (int invalid : List.of(59,105,121)) {
             assertFalse(inline.applyInlineEdit(edit(invalid)).isValid());

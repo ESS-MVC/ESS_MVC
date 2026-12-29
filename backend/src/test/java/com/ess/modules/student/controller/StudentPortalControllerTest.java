@@ -1,261 +1,244 @@
 package com.ess.modules.student.controller;
 
-import com.ess.config.JwtAuthenticationFilter;
-import com.ess.config.JwtTokenProvider;
-import com.ess.config.SecurityConfig;
+import com.ess.config.MaintenanceModeFilter;
+import com.ess.config.RateLimitingFilter;
+import com.ess.modules.auth.dto.TokenDTO;
+import com.ess.modules.auth.service.AuthService;
+import com.ess.modules.auth.service.AuthSessionService;
 import com.ess.modules.student.dto.StudentPersonalExamDTO;
 import com.ess.modules.student.dto.StudentProfileDTO;
 import com.ess.modules.student.service.StudentPortalService;
-import org.junit.jupiter.api.DisplayName;
-import com.ess.modules.auth.service.AuthSessionService;
-import org.junit.jupiter.api.Test;
+import com.ess.mvc.MvcSecurityConfig;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
+import com.ess.mvc.portal.StudentPortalMvcController;
+import com.ess.mvc.portal.PortalMvcErrors;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.*;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
-
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templatemode.TemplateMode;
+import org.thymeleaf.templateresolver.StringTemplateResolver;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-@WebMvcTest(StudentPortalController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-@AutoConfigureMockMvc
+@SpringJUnitConfig(StudentPortalControllerTest.Config.class)
+@WebAppConfiguration
 class StudentPortalControllerTest {
+    @Configuration @EnableWebMvc @EnableWebSecurity @EnableMethodSecurity
+    @Import({MvcSecurityConfig.class, StudentPortalMvcController.class, PortalMvcErrors.class})
+    static class Config {
+        @Bean AuthService auth() { return mock(AuthService.class); }
+        @Bean AuthSessionService sessions() { return mock(AuthSessionService.class); }
+        @Bean StudentPortalService students() { return mock(StudentPortalService.class); }
+        @Bean MaintenanceModeFilter maintenance() { return new MaintenanceModeFilter(); }
+        @Bean RateLimitingFilter rateLimiter() { return new RateLimitingFilter(); }
+    }
+    @Autowired WebApplicationContext context;
+    @Autowired AuthSessionService sessions;
+    @Autowired StudentPortalService studentPortalService;
+    MockMvc mvc;
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private AuthSessionService authSessions;
+    @BeforeEach void setup() {
+        reset(sessions,studentPortalService);
+        mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+    private MockHttpSession session(String user,String role) {
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(
+                new AuthSessionService.ActivePrincipal(user,"ROLE_"+role)));
+        var s=new MockHttpSession(context.getServletContext());
+        s.setAttribute(MvcSessionAuthenticationFilter.class.getName()+".tokens",
+                TokenDTO.builder().accessToken("access").refreshToken("refresh").build());
+        return s;
+    }
+    private MockHttpSession student() { return session("22110001","STUDENT"); }
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
-    private StudentPortalService studentPortalService;
-
-    @MockitoBean
-    private JwtTokenProvider jwtTokenProvider;
-
-    @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53] GET /student/exams trả về 200 OK với lịch thi của đúng MSSV đang đăng nhập")
-    void getMyExams_WhenStudent_ShouldReturnHttp200() throws Exception {
-        StudentPersonalExamDTO exam = StudentPersonalExamDTO.builder()
-                .sessionId(1L)
-                .subjectCode("IT101")
-                .subjectName("Cấu trúc dữ liệu")
-                .sbd("SBD01")
-                .roomCode("A201")
-                .building("Tòa A")
-                .examDate("2026-12-20")
-                .timeSlot(1)
-                .timeRange("07:00 – 08:30")
-                .status("PUBLISHED")
-                .build();
-
-        when(studentPortalService.getMyExamSchedule("22110001")).thenReturn(List.of(exam));
-
-        mockMvc.perform(get("/student/exams"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].sbd").value("SBD01"))
-                .andExpect(jsonPath("$.data[0].subjectCode").value("IT101"));
-
-        verify(studentPortalService).getMyExamSchedule("22110001");
+    @SuppressWarnings("unchecked")
+    private List<StudentPersonalExamDTO> exams(MvcResult result) {
+        return (List<StudentPersonalExamDTO>) result.getModelAndView().getModel().get("exams");
+    }
+    private void assertEmptyMessage(MvcResult result) throws Exception {
+        assertThat(exams(result)).isEmpty();
+        // Render the actual production empty-state fragment from the selected view, not a duplicate string.
+        try (var file=getClass().getResourceAsStream("/templates/mvc/portal/student-exams.html")) {
+            assertThat(file).isNotNull();
+            String template=new String(file.readAllBytes(),StandardCharsets.UTF_8);
+            int condition=template.indexOf("#lists.isEmpty(exams)");
+            assertThat(condition).isGreaterThanOrEqualTo(0);
+            int start=template.lastIndexOf("<p",condition);
+            assertThat(start).isGreaterThanOrEqualTo(0);
+            int end=template.indexOf("</p>",start);
+            assertThat(end).isGreaterThan(start);
+            var resolver=new StringTemplateResolver();
+            resolver.setTemplateMode(TemplateMode.HTML);
+            resolver.setCacheable(false);
+            var engine=new SpringTemplateEngine();
+            engine.setTemplateResolver(resolver);
+            var renderContext=new Context(Locale.forLanguageTag("vi"));
+            renderContext.setVariable("exams",exams(result));
+            assertThat(engine.process(template.substring(start,end+4),renderContext))
+                    .contains("Không có ca thi đã công bố phù hợp.");
+        }
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53] GET /student/exams/export trả về file .xlsx với đúng Content-Type")
+    @DisplayName("[ESS-53] MVC trả lịch của đúng sinh viên đã đăng nhập")
+    void getMyExams_WhenStudent_ShouldReturnHttp200() throws Exception {
+        var exam=StudentPersonalExamDTO.builder().sessionId(1L).subjectCode("IT101")
+                .subjectName("Cấu trúc dữ liệu").sbd("SBD01").roomCode("A201").building("Tòa A")
+                .examDate("2026-12-20").timeSlot(1).timeRange("07:00 – 08:30").status("PUBLISHED").build();
+        when(studentPortalService.getMyExamSchedule("22110001",null,null,null,null,null,null,null)).thenReturn(List.of(exam));
+        var result=mvc.perform(get("/mvc/student").session(student())).andExpect(status().isOk())
+                .andExpect(view().name("mvc/portal/student-exams"))
+                .andExpect(model().attribute("studentCode","22110001")).andReturn();
+        assertThat(exams(result)).hasSize(1);
+        assertThat(exams(result).get(0).getSbd()).isEqualTo("SBD01");
+        assertThat(exams(result).get(0).getSubjectCode()).isEqualTo("IT101");
+        verify(studentPortalService).getMyExamSchedule("22110001",null,null,null,null,null,null,null);
+    }
+
+    @Test
     void exportMyExamsExcel_WhenStudent_ShouldReturnXlsxAttachment() throws Exception {
-        when(studentPortalService.exportMyExamScheduleExcel("22110001")).thenReturn(new byte[]{1, 2, 3});
-
-        mockMvc.perform(get("/student/exams/export"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string("Content-Disposition",
-                        "attachment; filename=\"lich-thi-ca-nhan-22110001.xlsx\""));
-
+        when(studentPortalService.exportMyExamScheduleExcel("22110001")).thenReturn(new byte[]{1,2,3});
+        mvc.perform(get("/mvc/student/export.xlsx").session(student()))
+                .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1,2,3}))
+                .andExpect(header().string("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andExpect(header().string("Content-Disposition",org.springframework.http.ContentDisposition.attachment().filename("lich-thi-ca-nhan-22110001.xlsx").build().toString()));
         verify(studentPortalService).exportMyExamScheduleExcel("22110001");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53] GET /student/profile trả về 200 OK kèm hồ sơ sinh viên")
     void getMyProfile_WhenStudent_ShouldReturnHttp200() throws Exception {
-        StudentProfileDTO profile = StudentProfileDTO.builder()
-                .mssv("22110001")
-                .fullName("Võ Thành Đạt")
-                .classGroup("K46A CNTT")
-                .totalSubjects(3)
-                .scheduledSubjects(2)
-                .registrations(List.of())
-                .build();
-
+        var profile=StudentProfileDTO.builder().mssv("22110001").fullName("Võ Thành Đạt")
+                .classGroup("K46A CNTT").totalSubjects(3).scheduledSubjects(2).registrations(List.of()).build();
         when(studentPortalService.getMyProfile("22110001")).thenReturn(profile);
-
-        mockMvc.perform(get("/student/profile"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.mssv").value("22110001"))
-                .andExpect(jsonPath("$.data.totalSubjects").value(3));
-
+        var result=mvc.perform(get("/mvc/student/profile").session(student())).andExpect(status().isOk())
+                .andExpect(view().name("mvc/portal/student-profile")).andReturn();
+        var actual=(StudentProfileDTO)result.getModelAndView().getModel().get("profile");
+        assertThat(actual.getMssv()).isEqualTo("22110001");
+        assertThat(actual.getTotalSubjects()).isEqualTo(3);
         verify(studentPortalService).getMyProfile("22110001");
     }
 
     @Test
-    @WithMockUser(username = "GV001", roles = "TEACHER")
-    @DisplayName("[ESS-53] Giảng viên gọi GET /student/exams -> Bị từ chối HTTP 403 Forbidden")
     void getMyExams_WhenTeacherRole_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/student/exams"))
-                .andExpect(status().isForbidden());
-
-        verify(studentPortalService, never()).getMyExamSchedule("GV001");
+        mvc.perform(get("/mvc/student").session(session("GV001","TEACHER"))).andExpect(status().isForbidden());
+        verifyNoInteractions(studentPortalService);
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[PBI-05.1] Sinh viên tra cứu lịch thi bằng đúng MSSV của mình -> HTTP 200")
     void lookupByMssv_WhenStudentLooksUpOwnMssv_ShouldReturnHttp200() throws Exception {
         when(studentPortalService.lookupExamScheduleByMssv("22110001")).thenReturn(List.of());
-
-        mockMvc.perform(get("/student/exams/lookup/22110001"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
-
+        mvc.perform(get("/mvc/student/lookup").session(student()).param("mssv","22110001"))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/portal/student-exams"))
+                .andExpect(model().attribute("lookup",true));
         verify(studentPortalService).lookupExamScheduleByMssv("22110001");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[PBI-05.1] Sinh viên tra cứu MSSV của người khác -> HTTP 403, không gọi service")
     void lookupByMssv_WhenStudentLooksUpOtherMssv_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/student/exams/lookup/22110002"))
+        mvc.perform(get("/mvc/student/lookup").session(student()).param("mssv","22110002"))
                 .andExpect(status().isForbidden());
-
-        verify(studentPortalService, never()).lookupExamScheduleByMssv("22110002");
+        verify(studentPortalService,never()).lookupExamScheduleByMssv("22110002");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[PBI-05.1] Sinh viên xuất PDF lịch thi của mình (không truyền MSSV) -> HTTP 200")
     void exportMyExamsPdf_WhenStudentExportsOwnSchedule_ShouldReturnHttp200() throws Exception {
-        when(studentPortalService.exportMyExamSchedulePdf("22110001")).thenReturn(new byte[]{1, 2, 3});
-
-        mockMvc.perform(get("/student/exams/export-pdf"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", "application/pdf"))
-                .andExpect(header().string("Content-Disposition",
-                        "attachment; filename=\"lich-thi-ca-nhan-22110001.pdf\""));
-
+        when(studentPortalService.exportMyExamSchedulePdf("22110001")).thenReturn(new byte[]{1,2,3});
+        mvc.perform(get("/mvc/student/export.pdf").session(student()))
+                .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1,2,3}))
+                .andExpect(header().string("Content-Type","application/pdf"))
+                .andExpect(header().string("Content-Disposition",org.springframework.http.ContentDisposition.attachment().filename("lich-thi-ca-nhan-22110001.pdf").build().toString()));
         verify(studentPortalService).exportMyExamSchedulePdf("22110001");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[PBI-05.1] Sinh viên xuất PDF với đúng MSSV của mình -> HTTP 200")
     void exportMyExamsPdf_WhenStudentPassesOwnMssv_ShouldReturnHttp200() throws Exception {
-        when(studentPortalService.exportMyExamSchedulePdf("22110001")).thenReturn(new byte[]{1, 2, 3});
-
-        mockMvc.perform(get("/student/exams/export-pdf").param("mssv", "22110001"))
-                .andExpect(status().isOk());
-
+        when(studentPortalService.exportMyExamSchedulePdf("22110001")).thenReturn(new byte[]{1,2,3});
+        mvc.perform(get("/mvc/student/export.pdf").session(student()).param("mssv","22110001"))
+                .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1,2,3}));
         verify(studentPortalService).exportMyExamSchedulePdf("22110001");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[PBI-05.1] Sinh viên xuất PDF cho MSSV của người khác -> HTTP 403, không gọi service")
     void exportMyExamsPdf_WhenStudentPassesOtherMssv_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/student/exams/export-pdf").param("mssv", "22110002"))
+        mvc.perform(get("/mvc/student/export.pdf").session(student()).param("mssv","22110002"))
                 .andExpect(status().isForbidden());
-
-        verify(studentPortalService, never()).exportMyExamSchedulePdf("22110002");
+        verify(studentPortalService,never()).exportMyExamSchedulePdf("22110002");
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53] GET /student/exams nhận bộ lọc và trả Cache-Control buộc revalidate (không max-age=900)")
     void getMyExams_WithFilters_ShouldPassFiltersAndReturnCacheHeader() throws Exception {
-        when(studentPortalService.getMyExamSchedule(
-                "22110001", "HK1 2026-2027", "B01", "2026-12-20", 1, "IT101", "A201", "CNTT"))
+        when(studentPortalService.getMyExamSchedule("22110001","HK1 2026-2027","B01","2026-12-20",1,"IT101","A201","CNTT"))
                 .thenReturn(List.of());
-
-        mockMvc.perform(get("/student/exams")
-                        .param("semester", "HK1 2026-2027")
-                        .param("batch", "B01")
-                        .param("date", "2026-12-20")
-                        .param("slot", "1")
-                        .param("subject", "IT101")
-                        .param("room", "A201")
-                        .param("faculty", "CNTT"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-cache")))
-                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("max-age=900"))))
-                .andExpect(jsonPath("$.message").value("Sinh viên chưa có lịch thi được công bố"));
+        var result=mvc.perform(get("/mvc/student").session(student()).param("semester","HK1 2026-2027")
+                        .param("batch","B01").param("date","2026-12-20").param("slot","1")
+                        .param("subject","IT101").param("room","A201").param("faculty","CNTT"))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/portal/student-exams"))
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("max-age=900"))))
+                .andReturn();
+        verify(studentPortalService).getMyExamSchedule("22110001","HK1 2026-2027","B01","2026-12-20",1,"IT101","A201","CNTT");
+        assertEmptyMessage(result);
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53] sinh viên tồn tại nhưng chưa có lịch công bố nhận 200 kèm thông báo rõ ràng")
     void lookupByMssv_WhenStudentHasNoPublishedSchedule_ShouldReturnEmptyWithMessage() throws Exception {
         when(studentPortalService.lookupExamScheduleByMssv("22110001")).thenReturn(List.of());
-
-        mockMvc.perform(get("/student/exams/lookup/22110001"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").isEmpty())
-                .andExpect(jsonPath("$.message").value("Sinh viên chưa có lịch thi được công bố"));
+        var result=mvc.perform(get("/mvc/student/lookup").session(student()).param("mssv","22110001"))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/portal/student-exams")).andReturn();
+        assertEmptyMessage(result);
     }
 
     @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    @DisplayName("[ESS-53] tra cứu MSSV không tồn tại trả 404, phân biệt với sinh viên chưa có lịch")
     void lookupByMssv_WhenMssvDoesNotExist_ShouldReturnHttp404() throws Exception {
         when(studentPortalService.lookupExamScheduleByMssv("99999999"))
                 .thenThrow(new com.ess.common.exception.ResourceNotFoundException("Không tìm thấy sinh viên với MSSV: 99999999"));
-
-        mockMvc.perform(get("/student/exams/lookup/99999999"))
-                .andExpect(status().isNotFound());
+        mvc.perform(get("/mvc/student/lookup").session(session("admin","ADMIN")).param("mssv","99999999"))
+                .andExpect(status().isNotFound()).andExpect(view().name("mvc/portal/error"));
     }
 
     @Test
-    @WithMockUser(username = "22110001", roles = "STUDENT")
-    @DisplayName("[ESS-53/NFR-S04] không trả danh sách ứng viên cùng phòng hoặc MSSV người khác")
     void getMyExams_ShouldNotReturnOtherStudentsInSameRoom() throws Exception {
-        StudentPersonalExamDTO exam = StudentPersonalExamDTO.builder()
-                .sessionId(1L).subjectCode("IT101").subjectName("Cấu trúc dữ liệu")
+        var exam=StudentPersonalExamDTO.builder().sessionId(1L).subjectCode("IT101").subjectName("Cấu trúc dữ liệu")
                 .sbd("SBD01").roomCode("A201").examDate("2026-12-20").timeSlot(1)
                 .timeRange("07:00 – 08:30").status("PUBLISHED").durationMinutes(90)
                 .examBatchCode("HK1 2026-2027").build();
-        when(studentPortalService.getMyExamSchedule("22110001")).thenReturn(List.of(exam));
-
-        mockMvc.perform(get("/student/exams"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].durationMinutes").value(90))
-                .andExpect(jsonPath("$.data[0].examBatchCode").value("HK1 2026-2027"))
-                .andExpect(jsonPath("$.data[0].candidates").doesNotExist())
-                .andExpect(jsonPath("$.data[0].otherStudents").doesNotExist())
-                .andExpect(jsonPath("$.data[0].mssv").doesNotExist());
+        when(studentPortalService.getMyExamSchedule("22110001",null,null,null,null,null,null,null)).thenReturn(List.of(exam));
+        var result=mvc.perform(get("/mvc/student").session(student())).andExpect(status().isOk())
+                .andExpect(view().name("mvc/portal/student-exams")).andReturn();
+        assertThat(exams(result)).hasSize(1);
+        // Keep the pre-existing DTO shape contract independently of the retired JSON endpoint.
+        var serialized=new ObjectMapper().valueToTree(exams(result).get(0));
+        assertThat(serialized.get("durationMinutes").asInt()).isEqualTo(90);
+        assertThat(serialized.get("examBatchCode").asText()).isEqualTo("HK1 2026-2027");
+        assertThat(serialized.has("candidates")).isFalse();
+        assertThat(serialized.has("otherStudents")).isFalse();
+        assertThat(serialized.has("mssv")).isFalse();
     }
 
     @Test
-    @WithMockUser(username = "admin", roles = "ADMIN")
-    @DisplayName("[ESS-53] ADMIN xuất PDF với MSSV không hợp lệ -> HTTP 400")
     void exportMyExamsPdf_WhenMssvIsInvalid_ShouldReturnBadRequest() throws Exception {
-        mockMvc.perform(get("/student/exams/export-pdf").param("mssv", "bad\"mssv"))
+        mvc.perform(get("/mvc/student/export.pdf").session(session("admin","ADMIN")).param("mssv","bad" + (char)34 + "mssv"))
                 .andExpect(status().isBadRequest());
-
-        verify(studentPortalService, never()).exportMyExamSchedulePdf("bad\"mssv");
+        verify(studentPortalService,never()).exportMyExamSchedulePdf("bad" + (char)34 + "mssv");
     }
 }

@@ -8,6 +8,7 @@ import com.ess.common.exception.ResourceNotFoundException;
 import com.ess.common.util.StrictExcelHelper;
 import com.ess.common.util.CampusCatalogPolicy;
 import com.ess.modules.room.dto.RoomDTO;
+import com.ess.modules.room.dto.WorkbookValidation;
 import com.ess.modules.room.entity.Room;
 import com.ess.modules.room.repository.RoomRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -32,6 +33,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Set;
 
 @Slf4j
@@ -183,12 +186,42 @@ public class RoomService {
     @Transactional(rollbackFor = Exception.class)
     public int importRoomsExcel(MultipartFile file) {
         lockSchedulingPolicy();
+        RoomWorkbookPlan plan = parseRoomsExcel(file);
+        if (!plan.validation().issues().isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
+                    "Dữ liệu Excel không hợp lệ tại " + plan.validation().failedRows() + " dòng", plan.validation().errors());
+        }
+        List<Room> roomsToSave = plan.rows().stream().map(RoomWorkbookRow::entity).toList();
+        if (!roomsToSave.isEmpty()) roomRepository.saveAll(roomsToSave);
+        return roomsToSave.size();
+    }
+
+    @Transactional(readOnly = true)
+    public WorkbookValidation previewRoomsExcel(MultipartFile file) {
+        return parseRoomsExcel(file).validation();
+    }
+
+    private record RoomWorkbookRow(String code, int capacity, RoomType type, String building, int floor, boolean active) {
+        Room entity() {
+            return Room.builder().roomCode(code).capacity(capacity).roomType(type.name())
+                    .building(building).floor(floor).isActive(active).build();
+        }
+    }
+    private record RoomWorkbookPlan(List<RoomWorkbookRow> rows, WorkbookValidation validation) {
+        RoomWorkbookPlan { rows = List.copyOf(rows); }
+    }
+
+    private RoomWorkbookPlan parseRoomsExcel(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Tệp Excel tải lên rỗng");
         }
 
-        List<Room> roomsToSave = new ArrayList<>();
+        List<RoomWorkbookRow> roomsToSave = new ArrayList<>();
         List<ErrorDetail> errors = new ArrayList<>();
+        Map<String,Integer> columns = new LinkedHashMap<>();
+        columns.put("roomCode",0); columns.put("capacity",1); columns.put("roomType",2);
+        columns.put("building",3); columns.put("floor",4);
+        int totalRows = 0;
         try (InputStream is = file.getInputStream();
              Workbook workbook = WorkbookFactory.create(is)) {
             if (workbook.getNumberOfSheets() == 0) {
@@ -202,6 +235,7 @@ public class RoomService {
             Row header = sheet.getRow(0);
             boolean includesActive = header != null && ACTIVE_COLUMN.equalsIgnoreCase(
                     getCellValue(header, 5, formatter, evaluator));
+            if (includesActive) columns.put("isActive",5);
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
@@ -217,6 +251,7 @@ public class RoomService {
                         && building.isBlank() && floorValue.isBlank() && activeValue.isBlank()) {
                     continue;
                 }
+                totalRows++;
 
                 int rowErrorCount = errors.size();
                 int excelRow = r + 1; // số dòng hiển thị trong Excel (bắt đầu từ 1)
@@ -256,6 +291,8 @@ public class RoomService {
                     floor = parseInteger(floorValue);
                     if (floor == null) {
                         addImportError(errors, excelRow, "floor", floorValue, "phải là số nguyên");
+                    } else if (floor < 1) {
+                        addImportError(errors, excelRow, "floor", floorValue, "phải lớn hơn hoặc bằng 1");
                     }
                 }
 
@@ -264,14 +301,8 @@ public class RoomService {
                     addImportError(errors, excelRow, "isActive", activeValue, "phải là TRUE hoặc FALSE");
                 }
                 if (errors.size() == rowErrorCount) {
-                    roomsToSave.add(Room.builder()
-                            .roomCode(normalizedCode)
-                            .capacity(capacity)
-                            .roomType(roomType.name())
-                            .building(building.isBlank() ? null : building)
-                            .floor(floor)
-                            .isActive(isActive)
-                            .build());
+                    roomsToSave.add(new RoomWorkbookRow(normalizedCode,capacity,roomType,
+                            building.isBlank() ? null : building,floor,isActive));
                 }
             }
 
@@ -280,16 +311,7 @@ public class RoomService {
             throw new BusinessException("Không thể đọc tệp Excel phòng thi");
         }
 
-        if (!errors.isEmpty()) {
-            long failedRows = errors.stream().map(ErrorDetail::getRow).distinct().count();
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
-                    "Dữ liệu Excel không hợp lệ tại " + failedRows + " dòng", errors);
-        }
-
-        if (!roomsToSave.isEmpty()) {
-            roomRepository.saveAll(roomsToSave);
-        }
-        return roomsToSave.size();
+        return new RoomWorkbookPlan(roomsToSave,WorkbookValidation.from(totalRows,columns,errors));
     }
 
     private Specification<Room> buildSpecification(String building, RoomType roomType) {

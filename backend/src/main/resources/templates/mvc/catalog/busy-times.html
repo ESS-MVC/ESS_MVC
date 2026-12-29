@@ -12,15 +12,16 @@
 <form th:if="${canManageBusy}" class="card filters" method="post" th:object="${busyForm}" th:action="@{/mvc/catalog/lecturers/{id}/busy-times(id=${lecturer.id})}">
 <p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
 <label>Ngày bận <input type="date" th:field="*{busyDate}" required></label>
-<label>Ca <select th:field="*{busySlot}" required>
-<option th:each="slot : ${slots}" th:value="${slot}" th:text="|Ca ${slot}|"></option>
-</select></label>
-<label>Lý do <input th:field="*{reason}"></label><button type="submit" class="secondary">Thêm ca bận</button>
+<fieldset><legend>Chọn một hoặc nhiều ca</legend>
+<label th:each="slot : ${slots}"><input type="checkbox" th:field="*{busySlots}" th:value="${slot}"> <span th:text="|Ca ${slot}|"></span></label>
+</fieldset>
+<label>Lý do <input th:field="*{reason}" maxlength="255"></label><button type="submit" class="secondary">Thêm ca bận</button>
 <small>Chỉ chọn ngày và ca trong khung thi đang áp dụng. Ngày nghỉ hoặc ca tắt sẽ bị từ chối.</small>
 </form>
-<div class="card catalog-table"><table><thead><tr><th>Ngày</th><th>Ca</th><th>Lý do</th><th th:if="${canManageBusy}">Thao tác</th></tr></thead>
+<div class="card catalog-table"><table><thead><tr><th>Ngày</th><th>Ca</th><th>Lý do</th><th>Thời điểm khai báo</th><th th:if="${canManageBusy}">Thao tác</th></tr></thead>
 <tbody><tr th:each="row : ${busyRows}"><td th:text="${row.busyDate}"></td><td th:text="${row.busySlot}"></td><td th:text="${row.reason ?: '—'}"></td>
+<td><time th:if="${row.createdAt != null}" th:datetime="${row.createdAt}" th:text="${row.createdAt}"></time><span th:if="${row.createdAt == null}">—</span></td>
 <td th:if="${canManageBusy}"><form method="post" th:action="@{/mvc/catalog/lecturers/{id}/busy-times/{busyId}/delete(id=${lecturer.id},busyId=${row.id})}">
 <button type="submit" class="secondary">Hủy ca bận</button></form></td></tr>
-<tr th:if="${#lists.isEmpty(busyRows)}"><td th:colspan="${canManageBusy ? 4 : 3}">Chưa đăng ký ca bận.</td></tr></tbody></table></div>
+<tr th:if="${#lists.isEmpty(busyRows)}"><td th:colspan="${canManageBusy ? 5 : 4}">Chưa đăng ký ca bận.</td></tr></tbody></table></div>
 </main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

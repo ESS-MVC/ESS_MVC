@@ -5,27 +5,40 @@ import com.ess.modules.auth.repository.RoleRepository;
 import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.auth.repository.UserRepository;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ess.modules.auth.dto.TokenDTO;
+import com.ess.modules.auth.service.AuthSessionService;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Optional;
 
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -35,6 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@ContextConfiguration(initializers = AuthRealDbIntegrationTest.IsolatedQaOnly.class)
+@EnabledIfEnvironmentVariable(named = "ESS_MVC_AUTH_DB_ORACLE", matches = "isolated-mvc-33382")
 class AuthRealDbIntegrationTest {
 
         @Autowired
@@ -47,7 +62,7 @@ class AuthRealDbIntegrationTest {
         private InvigilatorRepository invigilatorRepository;
 
         @Autowired
-        private ObjectMapper objectMapper;
+        private AuthSessionService authSessions;
 
         @Autowired
         private RoleRepository roleRepository;
@@ -60,98 +75,52 @@ class AuthRealDbIntegrationTest {
 
         @Autowired
         private Environment environment;
+        private String peer;
+        private final List<MockHttpSession> seededAccountSessions = new ArrayList<>();
 
         @Test
-        @DisplayName("[REAL-DB-01] Đăng nhập thành công với tài khoản Admin có sẵn trong MySQL (200 OK)")
+        @DisplayName("[REAL-DB-01] Đăng nhập thành công với tài khoản Admin có sẵn trong MySQL (MVC redirect)")
         void testLogin_AdminFromDb_Success() throws Exception {
-                Map<String, String> body = Map.of(
-                                "username", "admin",
-                                "password", "123456");
-
-                mockMvc.perform(post("/auth/login")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(body)))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.success").value(true))
-                                .andExpect(jsonPath("$.data.accessToken").isString())
-                                .andExpect(jsonPath("$.data.role").value("ROLE_ADMIN"))
-                                .andExpect(jsonPath("$.data.tokenType").value("Bearer"));
+                loginAndReadSession("admin", seededAdminPassword(), "ROLE_ADMIN", "admin");
         }
 
         @Test
         @DisplayName("[REAL-DB-02] Đăng nhập không phân biệt chữ hoa thường: 'ADMIN', 'admin@qnu.edu.vn'")
         void testLogin_CaseInsensitive_Success() throws Exception {
-                Map<String, String> body = Map.of(
-                                "username", "ADMIN",
-                                "password", "123456");
-
-                mockMvc.perform(post("/auth/login")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(body)))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.success").value(true))
-                                .andExpect(jsonPath("$.data.role").value("ROLE_ADMIN"));
+                String password = seededAdminPassword();
+                loginAndReadSession("ADMIN", password, "ROLE_ADMIN", "admin");
+                loginAndReadSession("admin@qnu.edu.vn", password, "ROLE_ADMIN", "admin");
         }
 
         @Test
         @DisplayName("[REAL-DB-03] Kiểm tra Brute-force trên MySQL: Nhập sai mật khẩu liên tiếp tăng failed_attempts và khóa tài khoản")
         void testBruteForce_RealDbLockout() throws Exception {
-                // Tạo một user tạm thời để test Brute-force riêng biệt
-                String testUsername = "bf_test_user_" + System.currentTimeMillis();
-                User testUser = User.builder()
-                                .username(testUsername)
-                                .fullName("Test Brute Force")
-                                .email(testUsername + "@qnu.edu.vn")
-                                .passwordHash("$2a$10$Nv4ZZtMqxIF9o61aFkm1Ce8tC2fGUyYuMVRTnlRPIhXYE1tN6OyUe") // 123456
-                                .role(userRepository.findById(1L).get().getRole())
-                                .failedAttempts(0)
-                                .isLocked(false)
-                                .build();
-                userRepository.save(testUser);
+                String testUsername = fixtureCode("BFQA");
+                String correctPassword = privateFixturePassword();
+                provisionRoleFixture(testUsername, correctPassword, "ROLE_ADMIN");
+                try {
+                        for (int i = 1; i <= 4; i++) {
+                                mockMvc.perform(login(testUsername, "wrong-synthetic-password"))
+                                                .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"));
+                        }
+                        mockMvc.perform(login(testUsername, "wrong-synthetic-password"))
+                                        .andExpect(status().isLocked()).andExpect(view().name("mvc/login"));
 
-                Map<String, String> wrongPassBody = Map.of(
-                                "username", testUsername,
-                                "password", "wrongpassword");
+                        User lockedDbUser = userRepository.findByUsername(testUsername).orElseThrow();
+                        assertEquals(5, lockedDbUser.getFailedAttempts());
+                        assertTrue(lockedDbUser.isLocked());
+                        assertNotNull(lockedDbUser.getLockedUntil());
 
-                // 4 lần đầu nhập sai: Trả về HTTP 401
-                for (int i = 1; i <= 4; i++) {
-                        mockMvc.perform(post("/auth/login")
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(objectMapper.writeValueAsString(wrongPassBody)))
-                                        .andExpect(status().isUnauthorized());
+                        mockMvc.perform(login(testUsername, correctPassword))
+                                        .andExpect(status().isLocked()).andExpect(view().name("mvc/login"));
+                } finally {
+                        userRepository.findByUsername(testUsername).ifPresent(userRepository::delete);
                 }
-
-                // Lần thứ 5 nhập sai: Trả về HTTP 423 (Locked)
-                mockMvc.perform(post("/auth/login")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(wrongPassBody)))
-                                .andExpect(status().isLocked());
-
-                // Kiểm tra trực tiếp bảng users trong MySQL: failedAttempts = 5, isLocked =
-                // true, lockedUntil != null
-                User lockedDbUser = userRepository.findByUsername(testUsername).orElseThrow();
-                assertEquals(5, lockedDbUser.getFailedAttempts());
-                assertTrue(lockedDbUser.isLocked());
-                assertNotNull(lockedDbUser.getLockedUntil());
-
-                // Lần thứ 6 thử nhập ĐÚNG mật khẩu 123456 khi đang bị khóa: Hệ thống VẪN PHẢI
-                // CHẶN với HTTP 423
-                Map<String, String> correctPassBody = Map.of(
-                                "username", testUsername,
-                                "password", "123456");
-                mockMvc.perform(post("/auth/login")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(correctPassBody)))
-                                .andExpect(status().isLocked());
-
-                // Dọn dẹp bản ghi test
-                userRepository.delete(lockedDbUser);
         }
 
         @Test
         @DisplayName("[REAL-DB-04] Officer creates lecturer account; Admin resets explicitly before normal sign-in")
         void testBugInt20_CreateLecturer_AutoCreatesUser_CanLogin() throws Exception {
-                requireIsolatedFixtureDatabase();
                 String code = fixtureCode("GVQA");
                 String email = code.toLowerCase(Locale.ROOT) + "@qnu.edu.vn";
                 String fullName = "Synthetic Lecturer Auth";
@@ -164,19 +133,19 @@ class AuthRealDbIntegrationTest {
                 try {
                         provisionRoleFixture(officerCode, officerPassword, "ROLE_EXAM_OFFICER");
                         provisionRoleFixture(adminCode, adminPassword, "ROLE_ADMIN");
-                        String officer = loginAndReadAccess(officerCode, officerPassword, "ROLE_EXAM_OFFICER");
-                        String admin = loginAndReadAccess(adminCode, adminPassword, "ROLE_ADMIN");
+                        var officer = loginAndReadSession(officerCode, officerPassword, "ROLE_EXAM_OFFICER", officerCode);
+                        var admin = loginAndReadSession(adminCode, adminPassword, "ROLE_ADMIN", adminCode);
                         assertFalse(userRepository.existsByUsername(code));
 
-                        Map<String, Object> lecturerReq = Map.of(
-                                "teacherCode", code, "fullName", fullName, "email", email,
-                                "maxDutySlots", 10, "facultyId", 1L, "departmentId", 1L);
-                        mockMvc.perform(post("/lecturers")
-                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officer)
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(objectMapper.writeValueAsString(lecturerReq)))
-                                        .andExpect(status().isCreated())
-                                        .andExpect(jsonPath("$.success").value(true));
+                        mockMvc.perform(post("/mvc/catalog/lecturers")
+                                        .session(officer).with(csrf())
+                                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                        .param("teacherCode", code).param("fullName", fullName).param("email", email)
+                                        .param("maxDutySlots", "10").param("facultyId", "1")
+                                        .param("departmentId", "1").param("active", "true"))
+                                        .andExpect(status().is3xxRedirection())
+                                        .andExpect(redirectedUrl("/mvc/catalog/lecturers"))
+                                        .andExpect(flash().attributeExists("notice"));
 
                         var lecturer = invigilatorRepository.findByTeacherCode(code).orElseThrow();
                         var user = userRepository.findByUsername(code).orElseThrow();
@@ -189,12 +158,13 @@ class AuthRealDbIntegrationTest {
                         assertTrue(initialHash != null && initialHash.startsWith("$2"));
                         assertFalse(passwordEncoder.matches(resetPassword, initialHash));
 
-                        mockMvc.perform(post("/users/{id}/reset-password", user.getId())
-                                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(objectMapper.writeValueAsString(Map.of("newPassword", resetPassword))))
-                                        .andExpect(status().isOk())
-                                        .andExpect(jsonPath("$.success").value(true));
+                        mockMvc.perform(post("/mvc/users/{id}/reset-password", user.getId())
+                                        .session(admin).with(csrf())
+                                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                        .param("newPassword", resetPassword))
+                                        .andExpect(status().is3xxRedirection())
+                                        .andExpect(redirectedUrl("/mvc/users/" + user.getId() + "?page=0&size=10"))
+                                        .andExpect(flash().attributeExists("success"));
 
                         var replaced = userRepository.findByUsername(code).orElseThrow();
                         assertEquals(user.getId(), replaced.getId());
@@ -202,7 +172,7 @@ class AuthRealDbIntegrationTest {
                         assertTrue(passwordEncoder.matches(resetPassword, replaced.getPasswordHash()));
                         assertEquals(0, sessionCount(user.getId()), "Reset does not issue a session");
 
-                        loginAndReadAccess(code, resetPassword, "ROLE_TEACHER");
+                        loginAndReadSession(code, resetPassword, "ROLE_TEACHER", code);
                         assertEquals(fullName, userRepository.findByUsername(code).orElseThrow().getFullName());
                         assertEquals(1, sessionCount(user.getId()), "A normal login must persist one session");
                 } finally {
@@ -214,19 +184,19 @@ class AuthRealDbIntegrationTest {
         }
 
         @Test
-        @DisplayName("[REAL-DB-05] Body rỗng {} trả về 400 Bad Request kèm ApiResponse chuẩn (Fix BUG-INT-02)")
+        @DisplayName("[REAL-DB-05] Empty native login form gives 400 and issues no session")
         void testLogin_EmptyBody_ReturnsBadRequest() throws Exception {
-                mockMvc.perform(post("/auth/login")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content("{}"))
-                                .andExpect(status().isBadRequest())
-                                .andExpect(jsonPath("$.success").value(false));
+                mockMvc.perform(post("/mvc/login").with(csrf()).contentType(MediaType.APPLICATION_FORM_URLENCODED))
+                                .andExpect(status().isBadRequest()).andExpect(view().name("mvc/login"))
+                                .andExpect(model().attributeHasFieldErrors("form", "username", "password"))
+                                .andExpect(model().attributeExists("error"))
+                                .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                                                result.getRequest().getSession(false)).isEmpty()));
         }
 
         @Test
         @DisplayName("[REAL-DB-06] Existing lecturer profile alone cannot create an account or session at sign-in")
         void testLogin_GV002_AutoProvisioned_OnFirstLogin() throws Exception {
-                requireIsolatedFixtureDatabase();
                 String code = fixtureCode("GVQANO");
                 String email = code.toLowerCase(Locale.ROOT) + "@qnu.edu.vn";
                 // Keep the original test identity for raw-suite comparison; GV002 and historical
@@ -239,12 +209,12 @@ class AuthRealDbIntegrationTest {
                         assertFalse(userRepository.existsByEmail(email));
                         Long sessionsBefore = database.queryForObject("SELECT COUNT(*) FROM auth_sessions", Long.class);
 
-                        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                                        .content(objectMapper.writeValueAsString(Map.of(
-                                                        "username", code, "password", privateFixturePassword()))))
-                                        .andExpect(status().isUnauthorized())
-                                        .andExpect(jsonPath("$.success").value(false))
-                                        .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+                        mockMvc.perform(login(code, privateFixturePassword()))
+                                        .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"))
+                                        .andExpect(model().attributeExists("error"))
+                                        .andExpect(model().attribute("form", hasProperty("password", nullValue())))
+                                        .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                                                        result.getRequest().getSession(false)).isEmpty()));
 
                         assertFalse(userRepository.existsByUsername(code), "No implicit account creation");
                         assertFalse(userRepository.existsByEmail(email), "No alternate account for the same email");
@@ -257,17 +227,51 @@ class AuthRealDbIntegrationTest {
                 }
         }
 
-        private void requireIsolatedFixtureDatabase() {
-                URI url = requireFixtureJdbcUrl(
-                                environment.getRequiredProperty("spring.datasource.url"), System.getenv());
-                String schema = database.queryForObject("SELECT DATABASE()", String.class);
-                assertEquals(url.getPath().substring(1), schema);
-                assertEquals(url.getPort(), database.queryForObject("SELECT @@port", Integer.class));
+        /** Run before context refresh, so a wrong target cannot be migrated by Flyway. */
+        public static class IsolatedQaOnly implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+                @Override
+                public void initialize(ConfigurableApplicationContext context) {
+                        requireQaConfiguration(context.getEnvironment());
+                }
         }
 
-        // Tests run against either a dedicated local QA server or the MySQL service
-        // declared by the existing GitHub-hosted Backend CI/CD workflows.
-        // Local and self-hosted runners must never use the default database port.
+        private static void requireQaConfiguration(Environment env) {
+                assertTrue(env.getProperty("app.mvc.scale-qa", Boolean.class, false),
+                                "The real DB oracle requires scale QA mode");
+                String jdbc = env.getRequiredProperty("spring.datasource.url");
+                String qa = "jdbc:mysql://127.0.0.1:33382/ess_mvc_scale_qa";
+                assertTrue(jdbc.equals(qa) || jdbc.startsWith(qa + "?"), "Isolated MVC QA datasource required");
+                assertEquals("ess_mvc_scale_qa", env.getRequiredProperty("spring.datasource.username"));
+                assertEquals(jdbc, env.getProperty("spring.flyway.url", jdbc));
+                assertEquals("ess_mvc_scale_qa", env.getProperty("spring.flyway.user", "ess_mvc_scale_qa"));
+        }
+
+        @BeforeEach
+        void requireIsolatedFixtureDatabase() {
+                // Recheck the configuration and live selected server before fixture writes.
+                requireQaConfiguration(environment);
+                assertEquals("ess_mvc_scale_qa", database.queryForObject("SELECT DATABASE()", String.class));
+                assertEquals(33382, database.queryForObject("SELECT @@port", Integer.class));
+                String suffix = UUID.randomUUID().toString().replace("-", "");
+                peer = "2001:db8::" + suffix.substring(0, 4) + ":" + suffix.substring(4, 8)
+                                + ":" + suffix.substring(8, 12) + ":" + suffix.substring(12, 16);
+        }
+
+        @AfterEach
+        void cleanupFixturePeerAndSeededSessions() throws Exception {
+                if (peer == null) return;
+                try {
+                        for (MockHttpSession session : seededAccountSessions) {
+                                mockMvc.perform(post("/mvc/logout").session(session).with(csrf()))
+                                                .andExpect(redirectedUrl("/mvc/login?logout"));
+                        }
+                } finally {
+                        database.update("DELETE FROM login_ip_attempts WHERE peer_address=INET6_ATON(?)", peer);
+                }
+        }
+
+        // Retain the historical API fixture URL parser solely for AuthFixtureDatabasePolicyTest.
+        // This native MVC integration suite does not use that parser to authorize DB access.
         static URI requireFixtureJdbcUrl(String jdbc, Map<String, String> runnerEnvironment) {
                 assertTrue(jdbc != null && jdbc.startsWith("jdbc:mysql://"), "MySQL fixture URL required");
                 URI url = URI.create(jdbc.substring("jdbc:".length()));
@@ -299,6 +303,21 @@ class AuthRealDbIntegrationTest {
                 return prefix + UUID.randomUUID().toString().substring(0, 10).replace("-", "").toUpperCase(Locale.ROOT);
         }
 
+        private String seededAdminPassword() {
+                // Only the explicitly opted-in isolated DB suite may use the local QA demo credential.
+                // No password fallback, logging, account reset or persistent credential change.
+                String password = System.getenv("ESS_MVC_AUTH_QA_ADMIN_PASSWORD");
+                assertTrue(password != null && !password.isBlank(),
+                                "Isolated seeded admin fixture credential must be supplied");
+                User seeded = userRepository.findByUsername("admin").orElseThrow();
+                assertEquals("admin", seeded.getUsername());
+                assertEquals("admin@qnu.edu.vn", seeded.getEmail());
+                assertEquals("ROLE_ADMIN", seeded.getRole().getRoleName());
+                assertTrue(passwordEncoder.matches(password, seeded.getPasswordHash()),
+                                "Configured seeded admin fixture credential does not match the isolated DB");
+                return password;
+        }
+
         private String privateFixturePassword() {
                 return "QAf#" + UUID.randomUUID();
         }
@@ -311,17 +330,33 @@ class AuthRealDbIntegrationTest {
                                 .isLocked(false).failedAttempts(0).build());
         }
 
-        private String loginAndReadAccess(String code, String password, String role) throws Exception {
-                var res = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(Map.of("username", code, "password", password))))
-                                .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.success").value(true))
-                                .andExpect(jsonPath("$.data.role").value(role))
-                                .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
-                                .andReturn();
-                String token = objectMapper.readTree(res.getResponse().getContentAsByteArray()).path("data").path("accessToken").asText();
-                assertFalse(token.isBlank());
-                return token;
+        private MockHttpServletRequestBuilder login(String code, String password) {
+                return post("/mvc/login").with(csrf()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                .param("username", code).param("password", password)
+                                .with(request -> { request.setRemoteAddr(peer); return request; });
+        }
+
+        private MockHttpSession loginAndReadSession(String code, String password, String role, String canonical)
+                        throws Exception {
+                var res = mockMvc.perform(login(code, password)).andExpect(status().is3xxRedirection())
+                                .andExpect(redirectedUrl("/mvc/dashboard")).andReturn();
+                var session = (MockHttpSession) res.getRequest().getSession(false);
+                assertNotNull(session);
+                if ("admin".equals(canonical)) seededAccountSessions.add(session);
+                String access = MvcSessionAuthenticationFilter.currentAccessToken(session).orElseThrow();
+                assertFalse(access.isBlank());
+                List<TokenDTO> pairs = Collections.list(session.getAttributeNames()).stream()
+                                .map(session::getAttribute).filter(TokenDTO.class::isInstance).map(TokenDTO.class::cast).toList();
+                assertEquals(1, pairs.size());
+                var pair = pairs.get(0);
+                assertEquals(access, pair.getAccessToken());
+                assertEquals("Bearer", pair.getTokenType());
+                assertEquals(role, pair.getRole());
+                assertFalse(pair.getRefreshToken().isBlank());
+                var principal = authSessions.authenticateAccess(access).orElseThrow();
+                assertEquals(role, principal.role());
+                assertEquals(canonical, principal.username());
+                return session;
         }
 
         private int sessionCount(Long userId) {

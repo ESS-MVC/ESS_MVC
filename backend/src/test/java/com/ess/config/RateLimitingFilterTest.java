@@ -135,6 +135,10 @@ class RateLimitingFilterTest {
         assertTrue(filter.isRateLimitedPath("/api/v1/invigilators/my-summary"));
         assertTrue(filter.isRateLimitedPath("/api/v1/invigilators/withdraw-requests/me"));
         assertTrue(filter.isRateLimitedPath("/api/v1/student/profile"));
+        assertTrue(filter.isRateLimitedPath("/api/v1/mvc/student/profile"));
+        assertTrue(filter.isRateLimitedPath("/api/v1/mvc/teacher"));
+        assertTrue(filter.isRateLimitedPath("/api/v1/mvc/teacher/export.pdf"));
+        assertTrue(filter.isRateLimitedPath("/api/v1/mvc/teacher/withdrawals"));
     }
 
     @Test

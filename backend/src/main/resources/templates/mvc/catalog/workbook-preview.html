@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xem trước Excel | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}">
+<script defer th:src="@{/mvc-assets/workbook-preview.js}"></script></head>
+<body><header th:replace="~{mvc/fragments :: header}"></header><main class="container catalog">
+<nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<h1 th:text="${draft.module.title}"></h1>
+<p th:if="${draft.semesterId != null}" th:text="|Học kỳ đã chọn: ${draft.semesterId}|"></p>
+<p th:if="${draft.scheduleId != null}" th:text="|Lịch đích: #${draft.scheduleId}|"></p>
+<p th:if="${draft.scopeInvalid}" class="alert">Phạm vi nhập đã thay đổi. Hủy bản nháp và tạo bản nháp mới.</p>
+<p class="muted">Dữ liệu trong bản nháp chưa được lưu. Bấm đúp ô đỏ hoặc mở mục sửa để chỉnh giá trị; hệ thống kiểm tra lại toàn bộ bản nháp. Bản nháp hết hạn sau 15 phút.</p>
+<p role="status" th:class="${draft.clean ? 'notice' : 'alert'}" th:text="|${draft.totalRows} dòng; ${draft.failedRows} dòng lỗi; ${draft.issueCount} lỗi|"></p>
+<ul class="alert" th:unless="${#lists.isEmpty(draft.globalReasons)}"><li th:each="reason:${draft.globalReasons}" th:text="${reason}"></li></ul>
+<div class="card catalog-table"><table><thead><tr><th>Dòng Excel</th><th th:each="column:${draft.columns}" th:text="${column.title}"></th><th>Lỗi khác</th></tr></thead>
+<tbody><tr th:each="row:${draft.rows}"><th scope="row" th:text="${row.row}"></th>
+<td th:each="cell:${row.cells}" th:class="${cell.invalid() ? 'alert' : ''}">
+<span th:text="${cell.value}"></span>
+<details th:if="${cell.invalid() and !draft.scopeInvalid}" data-workbook-cell>
+<summary>Sửa ô lỗi</summary><ul><li th:each="reason:${cell.reasons}" th:text="${reason}"></li></ul>
+<form method="post" th:action="@{/mvc/catalog/{module}/import/edit(module=${draft.module.path})}">
+<input type="hidden" name="token" th:value="${draft.token}"><input type="hidden" name="version" th:value="${draft.version}">
+<input type="hidden" name="row" th:value="${row.row}"><input type="hidden" name="field" th:value="${cell.field}">
+<input type="hidden" name="page" th:value="${draft.page}">
+<label>Giá trị mới <input type="text" name="value" maxlength="4096" th:value="${cell.value}"></label>
+<button type="submit" class="secondary">Kiểm tra lại</button></form>
+</details></td><td th:class="${#lists.isEmpty(row.rowReasons) ? '' : 'alert'}"><ul th:unless="${#lists.isEmpty(row.rowReasons)}"><li th:each="reason:${row.rowReasons}" th:text="${reason}"></li></ul></td></tr></tbody></table></div>
+<nav class="catalog-actions" aria-label="Phân trang xem trước">
+<a th:if="${draft.page > 0}" th:href="@{/mvc/catalog/{module}/import/preview(module=${draft.module.path},token=${draft.token},page=${draft.page - 1})}">Trang trước</a>
+<span th:text="|Trang ${draft.page + 1}/${draft.totalPages}|"></span>
+<a th:if="${draft.page + 1 < draft.totalPages}" th:href="@{/mvc/catalog/{module}/import/preview(module=${draft.module.path},token=${draft.token},page=${draft.page + 1})}">Trang sau</a></nav>
+<div class="catalog-actions">
+<form th:if="${draft.clean}" method="post" th:action="@{/mvc/catalog/{module}/import/apply(module=${draft.module.path})}">
+<input type="hidden" name="token" th:value="${draft.token}"><input type="hidden" name="version" th:value="${draft.version}">
+<button type="submit" class="primary">Lưu dữ liệu đã kiểm tra</button></form>
+<p th:unless="${draft.clean}">Chỉ cho phép lưu sau khi không còn lỗi.</p>
+<form method="post" th:action="@{/mvc/catalog/{module}/import/discard(module=${draft.module.path})}">
+<input type="hidden" name="token" th:value="${draft.token}"><input type="hidden" name="version" th:value="${draft.version}">
+<button type="submit" class="secondary">Hủy bản nháp</button></form></div>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

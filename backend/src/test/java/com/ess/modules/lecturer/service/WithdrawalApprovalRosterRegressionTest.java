@@ -20,6 +20,9 @@ import com.ess.modules.schedule.repository.ExamSessionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.ess.modules.solver.optimizer.SectionMutationGuard;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -131,6 +134,91 @@ class WithdrawalApprovalRosterRegressionTest {
         assertTrue(ex.getMessage().contains("HC-04"));
         assertEquals(List.of(1L, 2L), f.session.getInvigilators().stream().map(Invigilator::getId).toList());
         assertEquals("PENDING", f.request.getStatus());
+        verify(f.sessions, never()).save(any());
+        verify(f.requests, never()).save(any());
+        verifyNoInteractions(f.audit, f.mail);
+    }
+
+    private SectionMutationGuard configureMcq(Fixture f, int version) {
+        f.session.getExamSchedule().setPolicyVersion(version);
+        f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Môn trắc nghiệm")
+                .isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(60).build());
+        f.session.getInvigilators().forEach(inv -> inv.setDepartmentId(9L));
+        var guard = mock(SectionMutationGuard.class);
+        when(guard.enabled()).thenReturn(true);
+        ReflectionTestUtils.setField(f.service, "sectionMutation", guard);
+        return guard;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,1", "3,2"})
+    void campusMcqApprovalRetainsSnapshotCountAndAllowsSameDepartment(int version, int expected) {
+        Fixture f = fixture(expected == 1 ? List.of(1L) : List.of(1L, 2L));
+        var guard = configureMcq(f, version);
+        // Non-practical SectionScheduleGuard.requireTeachingTeam returns null (not Mockito's default Long 0).
+        when(guard.validateReplacement(eq(f.session), anyList())).thenReturn((Long) null);
+        assertNull(f.session.getDirectTeacherIdSnapshot());
+        assertTrue(WithdrawalRosterPolicy.hasRequiredRoster(f.session));
+        f.service.approve(20L, 9L, "officer");
+        assertNull(f.session.getDirectTeacherIdSnapshot());
+
+        var expectedTeam = expected == 1 ? List.of(9L) : List.of(2L, 9L);
+        assertEquals(expectedTeam, f.session.getInvigilators().stream().map(Invigilator::getId).toList());
+        assertEquals(expected, f.session.getInvigilators().stream().map(Invigilator::getId).distinct().count());
+        assertTrue(f.session.getInvigilators().stream().allMatch(i -> Long.valueOf(9L).equals(i.getDepartmentId())));
+        assertEquals(version, f.session.getExamSchedule().getPolicyVersion());
+        assertEquals("APPROVED", f.request.getStatus());
+        verify(guard).validateReplacement(eq(f.session), argThat(team ->
+                team.stream().map(Invigilator::getId).toList().equals(expectedTeam)));
+        verify(f.sessions).save(f.session);
+        verify(f.requests).save(f.request);
+        verify(f.audit).recordDiff(eq("APPROVE_WITHDRAW"), eq("WithdrawRequest#20"), any(), any());
+        verify(f.mail).sendApprovalEmails(eq(f.request), eq(f.session), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "1,1", "1,2,3", "1,9"})
+    void mcq2CannotApproveMissingDuplicateOrAlreadyAssignedRoster(String ids) {
+        var before = java.util.Arrays.stream(ids.split(",")).map(Long::valueOf).toList();
+        Fixture f = fixture(before);
+        var guard = configureMcq(f, 3);
+        var ex = assertThrows(BusinessException.class, () -> f.service.approve(20L, 9L, "officer"));
+        assertEquals(409, ex.getCode());
+        assertTrue(ex.getMessage().contains("HC-04"));
+        assertEquals(before, f.session.getInvigilators().stream().map(Invigilator::getId).toList());
+        assertEquals("PENDING", f.request.getStatus());
+        verify(guard, never()).validateReplacement(any(), any());
+        verify(f.sessions, never()).save(any());
+        verify(f.requests, never()).save(any());
+        verifyNoInteractions(f.audit, f.mail);
+    }
+
+    @Test
+    void mcq2DoesNotWaiveFacultyRequirementForReplacement() {
+        Fixture f = fixture(List.of(1L, 2L));
+        var guard = configureMcq(f, 3);
+        f.session.getSubject().setGeneral(false);
+        f.session.getSubject().setFaculty("Công nghệ Thông tin");
+        f.session.getInvigilators().forEach(i -> i.setFacultyId(1L));
+        f.nominee.setFacultyId(2L);
+        var ex = assertThrows(BusinessException.class, () -> f.service.approve(20L, 9L, "officer"));
+        assertTrue(ex.getMessage().contains("HC-06"));
+        assertEquals(List.of(1L, 2L), f.session.getInvigilators().stream().map(Invigilator::getId).toList());
+        verify(guard, never()).validateReplacement(any(), any());
+        verify(f.sessions, never()).save(any());
+        verify(f.requests, never()).save(any());
+        verifyNoInteractions(f.audit, f.mail);
+    }
+
+    @Test
+    void unsupportedPolicyDoesNotBecomeMcq1DuringWithdrawal() {
+        Fixture f = fixture(List.of(1L));
+        configureMcq(f, 99);
+        assertFalse(WithdrawalRosterPolicy.hasRequiredRoster(f.session));
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> WithdrawalRosterPolicy.requireCompatibleLegacyRoster(f.session)).getCode());
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> f.service.approve(20L, 9L, "officer")).getCode());
         verify(f.sessions, never()).save(any());
         verify(f.requests, never()).save(any());
         verifyNoInteractions(f.audit, f.mail);
@@ -368,12 +456,12 @@ class WithdrawalApprovalRosterRegressionTest {
         when(invigilators.findById(1L)).thenReturn(Optional.of(session.getInvigilators().getFirst()));
         return new Fixture(new WithdrawalApprovalService(requests, sessions, invigilators, busyTimes,
                 audit, mail, candidates, new WithdrawalApprovalScheduleLock(requests, sessions, schedules), timeframes),
-                requests, sessions, schedules, audit, mail, session, request, timeframes);
+                requests, sessions, schedules, audit, mail, session, request, timeframes, nominee);
     }
 
     private record Fixture(WithdrawalApprovalService service, WithdrawRequestRepository requests,
                            ExamSessionRepository sessions, ExamScheduleRepository schedules,
                            LifecycleSuccessAuditWriter audit, WithdrawalEmailService mail,
                            ExamSession session, WithdrawRequest request,
-                           ExamTimeframeConfigRepository timeframes) {}
+                           ExamTimeframeConfigRepository timeframes, Invigilator nominee) {}
 }

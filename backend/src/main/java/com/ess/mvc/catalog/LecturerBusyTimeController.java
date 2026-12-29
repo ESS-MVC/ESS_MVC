@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -39,14 +40,31 @@ public class LecturerBusyTimeController {
         @NotNull(message = "Hãy chọn ngày bận.")
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         private LocalDate busyDate;
+        // Legacy scalar field remains supported; new forms send only repeated busySlots.
+        private Integer busySlot;
+        @Size(max = 4, message = "Chỉ được chọn tối đa 4 ca bận.")
+        private List<@NotNull @Min(1) @Max(4) Integer> busySlots = List.of();
+        @Size(max = 255, message = "Lý do ca bận không được vượt quá 255 ký tự.")
+        private String reason;
+
+        @NotNull(message = "Hãy chọn ca bận.")
         @Min(value = 1, message = "Ca thi phải từ 1 đến 4.")
         @Max(value = 4, message = "Ca thi phải từ 1 đến 4.")
-        private int busySlot = 1;
-        private String reason;
+        public Integer getBusySlot() {
+            return hasSlotSelection() ? busySlots.getFirst() : busySlot;
+        }
+
+        boolean hasSlotSelection() {
+            return busySlots != null && !busySlots.isEmpty();
+        }
+
+        boolean hasConflictingSlotFields() {
+            return busySlot != null && hasSlotSelection();
+        }
     }
 
     @InitBinder("busyForm")
-    void restrict(WebDataBinder binder) { binder.setAllowedFields("busyDate", "busySlot", "reason"); }
+    void restrict(WebDataBinder binder) { binder.setAllowedFields("busyDate", "busySlot", "busySlots", "reason"); }
 
     @GetMapping("/my-busy-times")
     @PreAuthorize("hasRole('TEACHER')")
@@ -62,7 +80,9 @@ public class LecturerBusyTimeController {
     @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER','TEACHER')")
     public String list(@PathVariable Long id, Authentication principal, Model model) {
         LecturerDTO lecturer = authorizedLecturer(id, principal);
-        model.addAttribute("busyForm", new BusyForm());
+        BusyForm form = new BusyForm();
+        form.setBusySlots(List.of(1));
+        model.addAttribute("busyForm", form);
         return page(id, lecturer, principal, model);
     }
 
@@ -71,10 +91,17 @@ public class LecturerBusyTimeController {
     public String register(@PathVariable Long id, @Valid @ModelAttribute("busyForm") BusyForm input, BindingResult errors,
             Authentication principal, Model model, HttpServletResponse response, RedirectAttributes flash) {
         LecturerDTO lecturer = authorizedLecturer(id, principal);
+        if (input.hasConflictingSlotFields()) {
+            errors.rejectValue("busySlot", "busySlot.conflicting", "Chỉ gửi một kiểu chọn ca bận.");
+        }
         if (!errors.hasErrors()) {
             try {
-                lecturers.registerBusyTime(BusyTimeDTO.builder().teacherId(id).busyDate(input.getBusyDate())
-                        .busySlot(input.getBusySlot()).reason(input.getReason()).build());
+                if (input.hasSlotSelection() && input.getBusySlots().size() > 1) {
+                    lecturers.registerBusyTimes(id, input.getBusyDate(), input.getBusySlots(), input.getReason());
+                } else {
+                    lecturers.registerBusyTime(BusyTimeDTO.builder().teacherId(id).busyDate(input.getBusyDate())
+                            .busySlot(input.getBusySlot()).reason(input.getReason()).build());
+                }
                 flash.addFlashAttribute("notice", "Đã ghi nhận ca bận.");
                 return back(id);
             } catch (BusinessException error) {

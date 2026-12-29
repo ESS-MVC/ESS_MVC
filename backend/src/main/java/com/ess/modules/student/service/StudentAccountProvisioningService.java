@@ -28,6 +28,25 @@ public class StudentAccountProvisioningService {
         this.passwords = passwords;
     }
 
+    /** Read-only preflight: the same account role policy as actual provisioning. */
+    @Transactional(readOnly = true)
+    public Set<String> conflictingStudentCodes(Collection<String> studentCodes) {
+        var codes = studentCodes.stream().filter(Objects::nonNull).map(code -> code.trim().toUpperCase(Locale.ROOT))
+                .filter(code -> !code.isEmpty()).distinct().toList();
+        Set<String> conflicts = new HashSet<>();
+        for (int start=0; start<codes.size(); start+=1000) {
+            var accounts = users.findByUsernameIn(codes.subList(start, Math.min(start+1000,codes.size())));
+            for (User account:accounts) {
+                if (!isStudentRole(account)) conflicts.add(account.getUsername().toUpperCase(Locale.ROOT));
+            }
+        }
+        return Set.copyOf(conflicts);
+    }
+
+    private boolean isStudentRole(User account) {
+        return account.getRole() != null && "ROLE_STUDENT".equals(account.getRole().getRoleName());
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public int provision(Collection<Student> students) {
         Map<String, Student> distinct = new LinkedHashMap<>();
@@ -37,7 +56,7 @@ public class StudentAccountProvisioningService {
         if (distinct.isEmpty()) return 0;
         Set<String> existing = new HashSet<>();
         for (User account : users.findByUsernameIn(distinct.keySet())) {
-            if (account.getRole() == null || !"ROLE_STUDENT".equals(account.getRole().getRoleName())) {
+            if (!isStudentRole(account)) {
                 throw new BusinessException(409, "MSSV trùng tài khoản có vai trò khác: " + account.getUsername());
             }
             existing.add(account.getUsername().toUpperCase(Locale.ROOT));

@@ -3,45 +3,89 @@ package com.ess.modules.auth.service;
 import java.util.Optional;
 import java.util.OptionalLong;
 
-import com.ess.common.exception.GlobalExceptionHandler;
 import com.ess.config.JwtTokenProvider;
-import com.ess.modules.auth.controller.AuthController;
+import com.ess.config.MaintenanceModeFilter;
+import com.ess.config.RateLimitingFilter;
 import com.ess.modules.auth.dto.TokenDTO;
 import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.AuthSessionRepository;
 import com.ess.modules.auth.repository.UserRepository;
+import com.ess.mvc.MvcAuthController;
+import com.ess.mvc.MvcSecurityConfig;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@SpringJUnitConfig(LoginIpAuthFlowTest.Config.class)
+@WebAppConfiguration
 class LoginIpAuthFlowTest {
-    private final UserRepository users = mock(UserRepository.class);
-    private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final LoginAttemptService accounts = mock(LoginAttemptService.class);
-    private final AuthSessionService sessions = mock(AuthSessionService.class);
-    private final LoginIpAttemptService ips = mock(LoginIpAttemptService.class);
-    private final AuthService auth = new AuthService(users, encoder, accounts, sessions,
-            new AuthSessionRestoreGate(), ips);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth))
-            .setControllerAdvice(new GlobalExceptionHandler()).build();
+    @Configuration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @Import({MvcSecurityConfig.class, MvcAuthController.class, AuthService.class})
+    static class Config {
+        @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean PasswordEncoder encoder() { return mock(PasswordEncoder.class); }
+        @Bean LoginAttemptService accounts() { return mock(LoginAttemptService.class); }
+        @Bean AuthSessionService sessions() { return mock(AuthSessionService.class); }
+        @Bean LoginIpAttemptService ips() { return mock(LoginIpAttemptService.class); }
+        @Bean AuthSessionRestoreGate restoreGate() { return new AuthSessionRestoreGate(); }
+        @Bean UserService userService() { return mock(UserService.class); }
+        @Bean MaintenanceModeFilter maintenance() { return new MaintenanceModeFilter(); }
+        @Bean RateLimitingFilter rateLimiter() { return new RateLimitingFilter(); }
+    }
+
+    @Autowired private UserRepository users;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private LoginAttemptService accounts;
+    @Autowired private AuthSessionService sessions;
+    @Autowired private LoginIpAttemptService ips;
+    @Autowired private WebApplicationContext context;
+    private MockMvc mvc;
     private final byte[] testPeer = LoginPeerAddress.parse("127.0.0.25").orElseThrow();
+
+    @BeforeEach
+    void setup() {
+        reset(users, encoder, accounts, sessions, ips);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
 
     @Test
     void transportBlockIsCheckedBeforeAnyAccountOrPasswordLookups() throws Exception {
         when(ips.retryAfter(aryEq(testPeer))).thenReturn(OptionalLong.of(37));
         performLogin("known-fixture", "test-input")
                 .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "37"))
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Có quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau."));
+                .andExpect(view().name("mvc/login"))
+                .andExpect(model().attribute("error", "Qu\u00e1 nhi\u1ec1u l\u1ea7n \u0111\u0103ng nh\u1eadp. Vui l\u00f2ng th\u1eed l\u1ea1i sau."))
+                .andExpect(model().attribute("retryAfterSeconds", 37L))
+                .andExpect(model().attribute("form", hasProperty("password", nullValue())))
+                .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                        result.getRequest().getSession(false)).isEmpty()));
         verifyNoInteractions(accounts, users, encoder, sessions);
         verify(ips, never()).recordFailure(any());
     }
@@ -63,7 +107,7 @@ class LoginIpAuthFlowTest {
     @Test
     void unknownAccountAddsOnlyIpStateAndRetainsUnauthorizedBeforeThreshold() throws Exception {
         when(users.findByUsernameOrEmail("missing-fixture")).thenReturn(Optional.empty());
-        performLogin("missing-fixture", "wrong-input").andExpect(status().isUnauthorized());
+        performLogin("missing-fixture", "wrong-input").andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"));
         verify(ips).recordFailure(aryEq(testPeer));
         verify(accounts).loginFailed("missing-fixture"); // The account store does not create a row for missing users.
         verifyNoInteractions(sessions);
@@ -74,9 +118,12 @@ class LoginIpAuthFlowTest {
         when(users.findByUsernameOrEmail("known-fixture")).thenReturn(Optional.of(fixture()));
         when(encoder.matches("correct-input", "synthetic-hash")).thenReturn(true);
         when(sessions.issueForLogin(eq(81L), eq("synthetic-hash"), aryEq(testPeer)))
-                .thenReturn(TokenDTO.builder().accessToken("opaque-fixture-response").build());
+                .thenReturn(TokenDTO.builder().accessToken("opaque-fixture-response")
+                        .refreshToken("synthetic-refresh-token").build());
         performLogin("known-fixture", "correct-input")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/mvc/dashboard"))
+                .andExpect(result -> assertEquals(Optional.of("opaque-fixture-response"),
+                        MvcSessionAuthenticationFilter.currentAccessToken(result.getRequest().getSession(false))));
         verify(sessions).issueForLogin(eq(81L), eq("synthetic-hash"), aryEq(testPeer));
         verify(ips, never()).recordFailure(any());
     }
@@ -93,10 +140,9 @@ class LoginIpAuthFlowTest {
         verifyNoInteractions(users, store, provider);
     }
 
-    private org.springframework.test.web.servlet.ResultActions performLogin(String account, String password)
-            throws Exception {
-        return mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"" + account + "\",\"password\":\"" + password + "\"}")
+    private ResultActions performLogin(String account, String password) throws Exception {
+        return mvc.perform(post("/mvc/login").with(csrf()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("username", account).param("password", password)
                 .header("X-Forwarded-For", "192.0.2.15")
                 .header("Forwarded", "for=192.0.2.16")
                 .with(request -> { request.setRemoteAddr("127.0.0.25"); return request; }));

@@ -21,6 +21,7 @@
 <a class="card menu-card" th:if="${staff}" th:href="@{/mvc/schedules}"><strong>Lịch thi</strong><span>Solver, ma trận, xếp chỗ và công bố</span></a>
 <a class="card menu-card" th:if="${staff}" th:href="@{/mvc/withdrawals}"><strong>Điều động giám thị</strong><span>Xét duyệt yêu cầu thay thế</span></a>
 <a class="card menu-card" th:if="${staff}" th:href="@{/mvc/reports}"><strong>Báo cáo</strong><span>Thống kê, tải Excel/PDF</span></a>
+<a class="card menu-card" th:if="${staff}" th:href="@{/mvc/notifications}"><strong>Thông báo kỳ thi</strong><span>Hàng đợi email công bố và nhắc lịch thi</span></a>
 <a class="card menu-card" th:if="${staff}" th:href="@{/mvc/audit-logs}"><strong>Nhật ký hệ thống</strong><span>Tra cứu và xuất nhật ký thao tác</span></a>
 <a class="card menu-card" th:if="${admin}" th:href="@{/mvc/admin/backups}"><strong>Sao lưu và khôi phục</strong><span>Backup/Restore, trạng thái bảo trì</span></a>
 <a class="card menu-card" th:if="${teacher}" th:href="@{/mvc/teacher}"><strong>Lịch coi thi</strong><span>Tra cứu, xuất lịch và gửi yêu cầu</span></a>

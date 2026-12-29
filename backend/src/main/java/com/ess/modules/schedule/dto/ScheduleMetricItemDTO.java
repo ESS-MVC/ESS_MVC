@@ -26,6 +26,9 @@ public class ScheduleMetricItemDTO {
     @JsonProperty("isOfficial")
     private boolean official;
     private int totalSessions;
+    /** Saved policy snapshot; unknown mode stays null instead of being interpreted as MCQ1. */
+    private Integer policyVersion;
+    private Integer mcqProctors;
 
     /** Distinguish a measured zero from a placeholder in the comparison view. */
     @JsonIgnore

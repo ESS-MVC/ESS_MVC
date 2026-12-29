@@ -1,6 +1,7 @@
 package com.ess.modules.solver.optimizer;
 
 import com.ess.common.exception.ResourceNotFoundException;
+import com.ess.common.exception.BusinessException;
 import com.ess.modules.constraint.service.ExamRoomPolicy;
 import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import com.ess.modules.lecturer.entity.Invigilator;
@@ -71,6 +72,15 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
     @Transactional(readOnly = true)
     public List<BottleneckItemDTO> analyzeBottlenecks(ScheduleRequestDTO req) {
         if (sectionPreflight != null && sectionPreflight.enabled()) return sectionPreflight.inspect(req);
+        final int mcq;
+        try { mcq = ExamStaffingPolicy.normalizeMcqProctors(req.getMcqProctors()); }
+        catch (BusinessException error) {
+            return List.of(BottleneckItemDTO.builder().severity("ERROR").category("STAFFING_POLICY")
+                    .message(error.getMessage()).build());
+        }
+        if (mcq == 2)
+            return List.of(BottleneckItemDTO.builder().severity("ERROR").category("SECTION_POLICY_DISABLED")
+                    .message("Chế độ trắc nghiệm 2 giám thị yêu cầu chính sách Campus.").build());
         if (req.getOrganizingFacultyId()!=null)
             return List.of(BottleneckItemDTO.builder().severity("ERROR").category("SECTION_POLICY_DISABLED")
                     .message("Chưa kích hoạt phạm vi khoa V2.").build());
@@ -611,7 +621,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
             LocalDate date = sample.getExamDate();
             int slot = sample.getTimeSlot();
             int requiredProctors = slotSessions.stream()
-                    .mapToInt(session -> ExamStaffingPolicy.requiredProctors(session.getSubject())).sum();
+                    .mapToInt(ExamStaffingPolicy::requiredForSession).sum();
 
             long availableProctors = activeInvigilators.stream()
                     .filter(inv -> !busyKeys.contains(inv.getId() + "_" + date + "_" + slot))

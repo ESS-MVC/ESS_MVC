@@ -1,105 +1,160 @@
 package com.ess.modules.admin.controller;
 
 import com.ess.common.dto.PageResponse;
-import com.ess.config.JwtAuthenticationFilter;
-import com.ess.config.JwtTokenProvider;
-import com.ess.config.SecurityConfig;
+import com.ess.config.MaintenanceModeFilter;
+import com.ess.config.RateLimitingFilter;
+import com.ess.modules.admin.dto.AuditFilterDTO;
 import com.ess.modules.admin.dto.AuditLogDTO;
 import com.ess.modules.admin.service.AuditLogExportService;
 import com.ess.modules.admin.service.AuditLogService;
-import org.junit.jupiter.api.DisplayName;
+import com.ess.modules.auth.dto.TokenDTO;
+import com.ess.modules.auth.service.AuthService;
 import com.ess.modules.auth.service.AuthSessionService;
+import com.ess.mvc.MvcSecurityConfig;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
+import com.ess.mvc.admin.MvcAdminPageAdvice;
+import com.ess.mvc.admin.MvcAuditLogController;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.util.List;
+import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(AuditLogController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-@AutoConfigureMockMvc
-@DisplayName("[ESS-64] AuditLogController Enterprise Unit Tests")
+@SpringJUnitConfig(AuditLogControllerTest.Config.class)
+@WebAppConfiguration
+@DisplayName("[ESS-64] Native audit log MVC, filters, exports and access")
 class AuditLogControllerTest {
+    @Configuration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @EnableMethodSecurity
+    @Import({MvcSecurityConfig.class, MvcAuditLogController.class, MvcAdminPageAdvice.class})
+    static class Config {
+        @Bean AuthService auth() { return mock(AuthService.class); }
+        @Bean AuthSessionService sessions() { return mock(AuthSessionService.class); }
+        @Bean AuditLogService auditLogService() { return mock(AuditLogService.class); }
+        @Bean AuditLogExportService auditLogExportService() { return mock(AuditLogExportService.class); }
+        @Bean MaintenanceModeFilter maintenance() { return new MaintenanceModeFilter(); }
+        @Bean RateLimitingFilter rateLimiter() { return new RateLimitingFilter(); }
+    }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private AuthSessionService authSessions;
+    @Autowired WebApplicationContext context;
+    @Autowired AuthSessionService sessions;
+    @Autowired AuditLogService auditLogService;
+    @Autowired AuditLogExportService auditLogExportService;
+    private MockMvc mvc;
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
-    private AuditLogService auditLogService;
-
-    @MockitoBean
-    private AuditLogExportService auditLogExportService;
-
-    @MockitoBean
-    private JwtTokenProvider jwtTokenProvider;
+    @BeforeEach
+    void setUp() {
+        reset(sessions, auditLogService, auditLogExportService);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("searchAuditLogs_WhenExamOfficerWithFilters_ShouldReturnPagedResponse")
-    void searchAuditLogs_WhenExamOfficerWithFilters_ShouldReturnPagedResponse() throws Exception {
-        PageResponse<AuditLogDTO> page = PageResponse.<AuditLogDTO>builder()
+    void searchAuditLogs_WhenExamOfficerWithFilters_ShouldReturnPagedView() throws Exception {
+        var filter = AuditFilterDTO.builder().action("DRAG_DROP_MOVE").build();
+        var page = PageResponse.<AuditLogDTO>builder()
                 .items(List.of(AuditLogDTO.builder().id(1L).action("DRAG_DROP_MOVE").build()))
                 .page(0).size(10).totalElements(1).totalPages(1).build();
-        when(auditLogService.searchAuditLogs(any(), eq(0), eq(10))).thenReturn(page);
+        when(auditLogService.searchAuditLogs(filter, 0, 10)).thenReturn(page);
 
-        mockMvc.perform(get("/audit-logs")
-                        .param("action", "DRAG_DROP_MOVE")
-                        .param("page", "0")
-                        .param("size", "10"))
+        var result = mvc.perform(get("/mvc/audit-logs").session(authenticated("EXAM_OFFICER"))
+                        .param("action", "DRAG_DROP_MOVE").param("page", "0").param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.items[0].action").value("DRAG_DROP_MOVE"));
+                .andExpect(view().name("mvc/admin/audit-logs"))
+                .andExpect(model().attribute("selectedSize", 10))
+                .andReturn();
+
+        var results = assertInstanceOf(PageResponse.class, result.getModelAndView().getModel().get("results"));
+        assertEquals(0, results.getPage());
+        assertEquals(10, results.getSize());
+        assertEquals(1L, results.getTotalElements());
+        assertEquals(1, results.getTotalPages());
+        assertEquals(1, results.getItems().size());
+        var auditLog = assertInstanceOf(AuditLogDTO.class, results.getItems().get(0));
+        assertEquals("DRAG_DROP_MOVE", auditLog.getAction());
+        verify(auditLogService).searchAuditLogs(filter, 0, 10);
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("exportAuditLogs_WhenFormatExcelAndPdf_ShouldReturnMatchingContentTypes")
-    void exportAuditLogs_WhenFormatExcelAndPdf_ShouldReturnMatchingContentTypes() throws Exception {
-        when(auditLogExportService.exportToExcel(any())).thenReturn(new byte[]{1, 2});
-        when(auditLogExportService.exportToPdf(any())).thenReturn(new byte[]{3, 4});
+    void exportAuditLogs_WhenFormatExcelAndPdf_ShouldReturnMatchingAttachments() throws Exception {
+        var filter = AuditFilterDTO.builder().action("DRAG_DROP_MOVE").build();
+        byte[] xlsx = {1, 2};
+        byte[] pdf = {3, 4};
+        when(auditLogExportService.exportToExcel(filter)).thenReturn(xlsx);
+        when(auditLogExportService.exportToPdf(filter)).thenReturn(pdf);
 
-        mockMvc.perform(get("/audit-logs/export").param("format", "xlsx"))
+        var admin = authenticated("ADMIN");
+        mvc.perform(get("/mvc/audit-logs/export").session(admin)
+                        .param("format", "xlsx").param("action", "DRAG_DROP_MOVE"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"nhat-ky-thao-tac-lich-thi.xlsx\""))
+                .andExpect(content().bytes(xlsx));
 
-        mockMvc.perform(get("/audit-logs/export").param("format", "pdf"))
+        mvc.perform(get("/mvc/audit-logs/export").session(admin)
+                        .param("format", "pdf").param("action", "DRAG_DROP_MOVE"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", MediaType.APPLICATION_PDF_VALUE));
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"nhat-ky-thao-tac-lich-thi.pdf\""))
+                .andExpect(content().bytes(pdf));
+
+        verify(auditLogExportService).exportToExcel(filter);
+        verify(auditLogExportService).exportToPdf(filter);
     }
 
     @Test
-    @WithMockUser(roles = "STUDENT")
-    @DisplayName("searchAuditLogs_WhenStudentRole_ShouldReturnHttp403")
-    void searchAuditLogs_WhenStudentRole_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/audit-logs"))
+    void auditLogViewsAndExports_WhenStudentRole_ShouldReturnHttp403() throws Exception {
+        var student = authenticated("STUDENT");
+        mvc.perform(get("/mvc/audit-logs").session(student))
+                .andExpect(status().isForbidden())
+                .andExpect(view().name("mvc/admin/operation-result"))
+                .andExpect(model().attribute("accessDenied", true));
+        mvc.perform(get("/mvc/audit-logs/export").session(student).param("format", "pdf"))
                 .andExpect(status().isForbidden());
-        verify(auditLogService, never()).searchAuditLogs(any(), eq(0), eq(20));
+        verifyNoInteractions(auditLogService, auditLogExportService);
     }
 
     @Test
-    @DisplayName("searchAuditLogs_WhenUnauthenticated_ShouldReturnHttp401")
-    void searchAuditLogs_WhenUnauthenticated_ShouldReturnHttp401() throws Exception {
-        mockMvc.perform(get("/audit-logs"))
-                .andExpect(status().isUnauthorized());
+    void searchAuditLogs_WhenUnauthenticated_ShouldRedirectToLogin() throws Exception {
+        mvc.perform(get("/mvc/audit-logs"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrlPattern("**/mvc/login"));
+        verifyNoInteractions(auditLogService, auditLogExportService);
+    }
+
+    private MockHttpSession authenticated(String role) {
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(
+                new AuthSessionService.ActivePrincipal("demo", "ROLE_" + role)));
+        var session = new MockHttpSession(context.getServletContext());
+        session.setAttribute(MvcSessionAuthenticationFilter.class.getName() + ".tokens",
+                TokenDTO.builder().accessToken("access").refreshToken("refresh").build());
+        return session;
     }
 }

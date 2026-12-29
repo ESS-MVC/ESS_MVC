@@ -14,4 +14,6 @@ public interface LecturerBusyTimeRepository extends JpaRepository<LecturerBusyTi
     List<LecturerBusyTime> findByTeacherIdOrderByBusyDateAscBusySlotAsc(Long teacherId);
 
     Optional<LecturerBusyTime> findByIdAndTeacherId(Long id, Long teacherId);
+
+    List<LecturerBusyTime> findByBusyDateBetween(LocalDate start, LocalDate end);
 }

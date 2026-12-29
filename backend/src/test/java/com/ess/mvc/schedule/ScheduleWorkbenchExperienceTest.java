@@ -35,8 +35,10 @@ class ScheduleWorkbenchExperienceTest {
     private final ExamScheduleService schedules=mock(ExamScheduleService.class);
     private final ScheduleComparisonService compare=mock(ScheduleComparisonService.class);
     private final CurrentSoftPenaltyReportService soft=mock(CurrentSoftPenaltyReportService.class);
-    private final ScheduleWorkbenchController controller=new ScheduleWorkbenchController(schedules,mock(SolverJobCommands.class),
-        mock(SolverJobStatusLookup.class),mock(SolverProgressService.class),mock(BottleneckAnalysisService.class),compare,soft,
+    private final SolverJobCommands jobs=mock(SolverJobCommands.class);
+    private final BottleneckAnalysisService bottlenecks=mock(BottleneckAnalysisService.class);
+    private final ScheduleWorkbenchController controller=new ScheduleWorkbenchController(schedules,jobs,
+        mock(SolverJobStatusLookup.class),mock(SolverProgressService.class),bottlenecks,compare,soft,
         mock(ExamTimeframeService.class),mock(SubjectService.class),mock(RoomService.class),mock(FacultyService.class));
 
     @Test void emptyPickerReturnsUsablePageWithoutCallingComparison() {
@@ -144,4 +146,80 @@ class ScheduleWorkbenchExperienceTest {
         result.setStatus("FAILED");
         assertTrue(ScheduleWorkbenchController.comparisonIds(result).isEmpty());
     }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder form(String path) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/mvc/schedules/" + path)
+                .param("academicTerm","SYNTHETIC").param("startDate","2027-01-06").param("endDate","2027-01-07");
+    }
+
+    @Test void nativeGenerationFormDefaultsToOneAndPreservesExplicitTwoThroughPreflight() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        var model = new ExtendedModelMap();
+        controller.generateForm(model);
+        assertEquals(1,((com.ess.modules.schedule.dto.ScheduleRequestDTO)model.get("scheduleRequest")).getMcqProctors());
+        var request = org.mockito.ArgumentCaptor.forClass(com.ess.modules.schedule.dto.ScheduleRequestDTO.class);
+        mvc.perform(form("preflight").param("mcqProctors","2"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.view().name("mvc/schedule/generate"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.model().attribute("scheduleRequest",
+                        org.hamcrest.Matchers.hasProperty("mcqProctors",org.hamcrest.Matchers.is(2))));
+        verify(bottlenecks).analyzeBottlenecks(request.capture());
+        assertEquals(2,request.getValue().getMcqProctors());
+        when(jobs.queueAutoScheduling(any())).thenReturn("QA-MCQ2");
+        mvc.perform(form("generate").param("mcqProctors","2"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/mvc/schedules/jobs/QA-MCQ2"));
+        verify(jobs).queueAutoScheduling(request.capture());
+        assertEquals(2,request.getValue().getMcqProctors());
+    }
+
+    @Test void omittedModeRetainsLegacyOneAndInvalidFormNeverCallsService() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(form("preflight"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        verify(bottlenecks).analyzeBottlenecks(argThat(r -> Integer.valueOf(1).equals(r.getMcqProctors())));
+        clearInvocations(bottlenecks);
+        for (String invalid : List.of("0","3","x","1.5")) {
+            for (String path : List.of("generate","preflight")) {
+                mvc.perform(form(path).param("mcqProctors",invalid))
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.model().attributeHasFieldErrors("scheduleRequest","mcqProctors"));
+            }
+        }
+        verifyNoInteractions(jobs,bottlenecks);
+    }
+
+    @Test void preflightAndGenerationPreserveSubmittedTwoOnEngineRejection() throws Exception {
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        when(bottlenecks.analyzeBottlenecks(any())).thenThrow(new com.ess.common.exception.BusinessException(409,"MCQ2 unavailable"));
+        when(jobs.queueAutoScheduling(any())).thenThrow(new com.ess.common.exception.BusinessException(409,"MCQ2 unavailable"));
+        for (String path : List.of("preflight","generate")) {
+            mvc.perform(form(path).param("mcqProctors","2"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isConflict())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.model().attribute("error","MCQ2 unavailable"))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.model().attribute("scheduleRequest",
+                            org.hamcrest.Matchers.hasProperty("mcqProctors",org.hamcrest.Matchers.is(2))));
+        }
+    }
+
+    @Test void comparisonTemplateRendersBothSavedStaffingModesAndUnknown() throws Exception {
+        String source;
+        try (var template = getClass().getResourceAsStream("/templates/mvc/schedule/compare.html")) {
+            assertNotNull(template);
+            source = new String(template.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        int start = source.indexOf("<td data-policy-staffing");
+        assertTrue(start>=0);
+        int end = source.indexOf("</td>",start);
+        var resolver = new StringTemplateResolver(); resolver.setTemplateMode(TemplateMode.HTML);
+        var engine = new SpringTemplateEngine(); engine.setTemplateResolver(resolver);
+        var context = new Context(Locale.forLanguageTag("vi"));
+        for (int version : new int[]{2,3,4}) {
+            context.setVariable("s",ScheduleMetricItemDTO.builder().policyVersion(version)
+                    .mcqProctors(version==4?null:version-1).build());
+            String html = engine.process(source.substring(start,end+5),context);
+            assertTrue(html.contains("V"+version));
+            assertTrue(html.contains(version==4?"chưa được hỗ trợ":(version-1)+" giám thị"));
+        }
+    }
+
 }

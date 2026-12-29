@@ -86,6 +86,7 @@ public class SectionAwarePlanningService {
     private static final class OptionalSearchExhausted extends RuntimeException {}
 
     private Optional<Candidate> planInternal(ScheduleRequestDTO request, int variant, Runnable budget, boolean guided) {
+        int policyVersion = ExamStaffingPolicy.policyVersionForMcq(request.getMcqProctors());
         var demands=demand(request);
         var timeframe=timeframes.findTopByOrderByIdDesc().orElseThrow(()->SectionDemandCompiler.bad("V2 cần khung giờ thi thực tế."));
         if (request.getStartDate()==null || request.getEndDate()==null
@@ -110,7 +111,7 @@ public class SectionAwarePlanningService {
                 }));
         if (!order.isEmpty()) Collections.rotate(order,variant%order.size());
         var draft=ExamSchedule.builder().academicTerm(request.getAcademicTerm()).organizingFacultyId(request.getOrganizingFacultyId())
-                .policyVersion(2).status("DRAFT").startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+                .policyVersion(policyVersion).status("DRAFT").startDate(request.getStartDate()).endDate(request.getEndDate()).build();
         // Persist exact chosen subject scope; no inferred faculty from labels.
         draft.setRequestedSubjectCodes(order.stream().map(d->SectionDemandCompiler.norm(d.getFirst().subject().getSubjectCode()))
                 .collect(Collectors.joining(",")));

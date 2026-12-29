@@ -315,27 +315,35 @@ class StudentPortalServiceImplTest {
         approved.getExamSession().getExamSchedule().setStatus("APPROVED");
 
         StudentDTO publishedDto = StudentDTO.builder()
-                .id(1L).mssv("22110001").subjectCode("IT101").sbd("SBD01").seatNumber(1).build();
+                .id(1L).source("REGISTRATION").registrationId(1L).scheduleStatus("PUBLISHED").mssv("22110001").subjectCode("IT101").sbd("SBD01").seatNumber(1).build();
         StudentDTO draftDto = StudentDTO.builder()
-                .id(2L).mssv("22110001").subjectCode("IT202").sbd("SBD02").seatNumber(5).build();
+                .id(2L).source("REGISTRATION").registrationId(2L).scheduleStatus("DRAFT").mssv("22110001").subjectCode("IT202").sbd("SBD02").seatNumber(5).build();
         StudentDTO approvedDto = StudentDTO.builder()
-                .id(3L).mssv("22110001").subjectCode("IT303").sbd("SBD03").seatNumber(9).build();
+                .id(3L).source("REGISTRATION").registrationId(3L).scheduleStatus("APPROVED").mssv("22110001").subjectCode("IT303").sbd("SBD03").seatNumber(9).build();
+
+        StudentDTO directEnrollmentWithSameId = StudentDTO.builder().id(1L).source("ENROLLMENT").enrollmentId(1L)
+                .mssv("22110001").subjectCode("IT101").semesterId("2027.1")
+                .scheduleStatus("PUBLISHED").sbd("MUST-NOT-SHOW").seatNumber(99).build();
 
         when(studentRepository.findByStudentCode("22110001")).thenReturn(Optional.empty());
         when(registrationRepository.findByMssv("22110001")).thenReturn(List.of(published, draft, approved));
         when(userRepository.findByUsername("22110001")).thenReturn(Optional.empty());
-        when(studentService.getRegistrationsByMssv("22110001")).thenReturn(List.of(publishedDto, draftDto, approvedDto));
+        when(studentService.getRegistrationsByMssv("22110001")).thenReturn(List.of(publishedDto, draftDto, approvedDto, directEnrollmentWithSameId));
 
         StudentProfileDTO profile = studentPortalService.getMyProfile("22110001");
 
         assertThat(profile.getScheduledSubjects()).isEqualTo(1);
-        assertThat(profile.getRegistrations()).hasSize(3);
+        assertThat(profile.getRegistrations()).hasSize(4);
         assertThat(profile.getRegistrations().get(0).getSbd()).isEqualTo("SBD01");
         assertThat(profile.getRegistrations().get(0).getSeatNumber()).isEqualTo(1);
         assertThat(profile.getRegistrations().get(1).getSbd()).isNull();
         assertThat(profile.getRegistrations().get(1).getSeatNumber()).isZero();
         assertThat(profile.getRegistrations().get(2).getSbd()).isNull();
         assertThat(profile.getRegistrations().get(2).getSeatNumber()).isZero();
+        assertThat(profile.getRegistrations().get(3).getSbd()).isNull();
+        assertThat(profile.getRegistrations().get(3).getSeatNumber()).isZero();
+        assertThat(profile.getRegistrations().get(3).getEnrollmentId()).isEqualTo(1L);
+        assertThat(profile.getRegistrations().get(3).getSemesterId()).isEqualTo("2027.1");
     }
 
     @Test

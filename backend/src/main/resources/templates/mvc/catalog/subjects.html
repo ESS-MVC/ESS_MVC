@@ -22,7 +22,7 @@
 <a th:href="@{/mvc/catalog/subjects/export(faculty=${faculty},examFormat=${examFormat})}">Xuất Excel theo bộ lọc</a>
 <a th:href="@{/mvc/catalog/subjects/export(faculty=${faculty},examFormat=${examFormat},includeResponsibleDepartment=false)}">Xuất Excel định dạng cũ</a>
 </div>
-<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/subjects/import}">
+<form th:if="${canEdit}" class="card filters" method="post" enctype="multipart/form-data" th:action="@{/mvc/catalog/subjects/import/preview}">
 <label>Nhập Excel <input name="file" type="file" accept=".xlsx" required></label>
 <button type="submit" class="secondary">Nhập môn học</button>
 <small>Dùng cột ID bộ môn dạng văn bản nếu có hơn 15 chữ số. Mẫu cũ vẫn nhập được.</small>

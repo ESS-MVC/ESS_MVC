@@ -14,4 +14,6 @@ public interface StudentFlagDetectionService {
     PageResponse<StudentEnrollmentResponse> getSpecialCases(String semesterId, EnrollmentType type, Pageable pageable);
 
     StudentEnrollmentResponse overrideFlag(Long enrollmentId, OverrideFlagRequest request);
+
+    StudentEnrollmentResponse overrideFlag(Long enrollmentId, String semesterId, OverrideFlagRequest request);
 }

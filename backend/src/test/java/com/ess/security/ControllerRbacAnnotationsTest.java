@@ -1,26 +1,29 @@
 package com.ess.security;
 
-import com.ess.modules.auth.controller.UserController;
+import com.ess.mvc.people.AccountManagementMvcController;
 import com.ess.modules.auth.dto.CreateUserDTO;
 import com.ess.modules.auth.dto.ResetPasswordDTO;
 import com.ess.modules.auth.dto.UpdateUserDTO;
 import com.ess.mvc.schedule.ScheduleConstraintMvcController;
 import com.ess.modules.constraint.dto.ExamTimeframeConfigDTO;
-import com.ess.modules.lecturer.controller.TeacherPortalController;
-import com.ess.modules.lecturer.controller.LecturerController;
+import com.ess.mvc.portal.TeacherPortalMvcController;
+import com.ess.mvc.catalog.LecturerCatalogController;
+import com.ess.mvc.catalog.LecturerBusyTimeController;
 import com.ess.modules.lecturer.dto.BusyTimeDTO;
 import com.ess.modules.lecturer.dto.LecturerDTO;
 import com.ess.modules.lecturer.dto.WithdrawDTO;
-import com.ess.modules.portal.controller.NotificationController;
-import com.ess.modules.room.controller.MasterDataController;
+import com.ess.mvc.portal.NotificationMvcController;
+import com.ess.mvc.catalog.MasterDataValidationMvcController;
+import com.ess.mvc.catalog.WorkbookImportMvcController;
+import com.ess.mvc.catalog.RoomCatalogController;
 import com.ess.mvc.schedule.ScheduleWorkbenchController;
 import com.ess.mvc.schedule.ScheduleMatrixController;
 import com.ess.modules.schedule.dto.DragDropDTO;
 import com.ess.modules.schedule.dto.InlineEditDTO;
 import com.ess.modules.schedule.dto.ScheduleRequestDTO;
-import com.ess.modules.student.controller.StudentController;
-import com.ess.modules.student.controller.StudentPortalController;
-import com.ess.modules.student.controller.SubjectController;
+import com.ess.mvc.people.StudentManagementMvcController;
+import com.ess.mvc.portal.StudentPortalMvcController;
+import com.ess.mvc.catalog.SubjectCatalogController;
 import com.ess.modules.student.dto.OverrideFlagRequest;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.dto.UpdateStudentRegistrationRequest;
@@ -59,61 +62,67 @@ class ControllerRbacAnnotationsTest {
 
     @Test
     void separationOfDutiesRbacMatchesSrsMatrix() throws NoSuchMethodException {
-        assertMethodAuth(StudentController.class, "getAllStudents", "hasAnyRole('ADMIN', 'EXAM_OFFICER')");
-        assertMethodAuth(StudentController.class, "updateStudentRegistration", "hasRole('EXAM_OFFICER')", Long.class, UpdateStudentRegistrationRequest.class);
-        assertMethodAuth(StudentController.class, "importStudentsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(StudentController.class, "importStudents", "hasRole('EXAM_OFFICER')", MultipartFile.class, String.class);
-        assertMethodAuth(StudentController.class, "detectFlags", "hasRole('EXAM_OFFICER')", String.class);
-        assertMethodAuth(StudentController.class, "overrideFlag", "hasRole('EXAM_OFFICER')", Long.class, OverrideFlagRequest.class);
+        assertEquals("hasAnyRole('ADMIN', 'EXAM_OFFICER')", StudentManagementMvcController.class.getAnnotation(PreAuthorize.class).value());
+        assertNull(java.util.Arrays.stream(StudentManagementMvcController.class.getMethods()).filter(m -> m.getName().equals("index")).findFirst().orElseThrow().getAnnotation(PreAuthorize.class));
+        for (String operation : List.of("edit", "importForm", "detect", "override")) {
+            assertMethodAuthByName(StudentManagementMvcController.class, operation, "hasRole('EXAM_OFFICER')");
+        }
+        assertMethodAuthByName(SubjectCatalogController.class, "list", "hasAnyRole('ADMIN','EXAM_OFFICER')");
+        for (String operation : List.of("create", "update", "remove")) {
+            assertMethodAuthByName(SubjectCatalogController.class, operation, "hasRole('EXAM_OFFICER')");
+        }
 
-        assertMethodAuth(SubjectController.class, "getAllSubjects", "hasAnyRole('ADMIN', 'EXAM_OFFICER')", String.class, String.class, Integer.class, Integer.class);
-        assertMethodAuth(SubjectController.class, "createSubject", "hasRole('EXAM_OFFICER')", SubjectDTO.class);
-        assertMethodAuth(SubjectController.class, "updateSubject", "hasRole('EXAM_OFFICER')", Long.class, SubjectDTO.class);
-        assertMethodAuth(SubjectController.class, "deleteSubject", "hasRole('EXAM_OFFICER')", Long.class);
-        assertMethodAuth(SubjectController.class, "importSubjectsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
+        assertMethodAuthByName(LecturerCatalogController.class, "create", "hasRole('EXAM_OFFICER')");
+        assertMethodAuthByName(LecturerCatalogController.class, "update", "hasRole('EXAM_OFFICER')");
+        assertMethodAuthByName(LecturerCatalogController.class, "deactivate", "hasRole('EXAM_OFFICER')");
+        assertMethodAuthByName(LecturerCatalogController.class, "quota", "hasRole('EXAM_OFFICER')");
+        assertMethodAuthByName(LecturerBusyTimeController.class, "register", "hasAnyRole('EXAM_OFFICER','TEACHER')");
+        assertMethodAuthByName(LecturerBusyTimeController.class, "list", "hasAnyRole('ADMIN','EXAM_OFFICER','TEACHER')");
+        assertMethodAuthByName(LecturerBusyTimeController.class, "remove", "hasAnyRole('EXAM_OFFICER','TEACHER')");
+        assertMethodAuthByName(LecturerBusyTimeController.class, "own", "hasRole('TEACHER')");
+        assertMethodAuthByName(LecturerCatalogController.class, "editForm", "hasRole('EXAM_OFFICER')");
 
-        assertMethodAuth(LecturerController.class, "createLecturer", "hasRole('EXAM_OFFICER')", LecturerDTO.class);
-        assertMethodAuth(LecturerController.class, "updateLecturer", "hasRole('EXAM_OFFICER')", Long.class, LecturerDTO.class);
-        assertMethodAuth(LecturerController.class, "deactivateLecturer", "hasRole('EXAM_OFFICER')", Long.class);
-        assertMethodAuth(LecturerController.class, "importLecturersExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(LecturerController.class, "configureDutyQuota", "hasRole('EXAM_OFFICER')", Long.class, int.class);
-        assertMethodAuth(LecturerController.class, "registerBusyTime", "hasAnyRole('EXAM_OFFICER', 'TEACHER')", BusyTimeDTO.class);
-        assertMethodAuth(LecturerController.class, "getBusyTimes", "hasAnyRole('ADMIN', 'EXAM_OFFICER', 'TEACHER')", Long.class);
-        assertMethodAuth(LecturerController.class, "deleteBusyTime", "hasAnyRole('EXAM_OFFICER', 'TEACHER')", Long.class, Long.class);
-        assertMethodAuth(LecturerController.class, "registerBusyTimeForLecturer", "hasAnyRole('EXAM_OFFICER', 'TEACHER')", Long.class, BusyTimeDTO.class);
-
-        assertMethodAuth(UserController.class, "getUsers", "hasAnyRole('ADMIN', 'EXAM_OFFICER')",
-                int.class, int.class, String.class, String.class, String.class,
-                org.springframework.security.core.Authentication.class);
-        var getUsers = assertDoesNotThrow(() -> UserController.class.getDeclaredMethod("getUsers",
-                int.class, int.class, String.class, String.class, String.class,
-                org.springframework.security.core.Authentication.class));
+        assertMethodAuthByName(AccountManagementMvcController.class, "index", "hasAnyRole('ADMIN', 'EXAM_OFFICER')");
+        var getUsers = java.util.Arrays.stream(AccountManagementMvcController.class.getMethods())
+                .filter(m -> m.getName().equals("index")).findFirst().orElseThrow();
         var facultyParam = getUsers.getParameters()[4]
                 .getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
         assertNotNull(facultyParam);
         assertFalse(facultyParam.required(), "List accounts without a faculty filter remains supported");
-        assertMethodAuth(UserController.class, "getUserById", "hasAnyRole('ADMIN', 'EXAM_OFFICER')", Long.class);
-        assertMethodAuth(UserController.class, "createUser", "hasRole('ADMIN')", CreateUserDTO.class);
-        assertMethodAuth(UserController.class, "updateUser", "hasRole('ADMIN')", Long.class, UpdateUserDTO.class);
-        assertMethodAuth(UserController.class, "resetPassword", "hasRole('ADMIN')", Long.class, ResetPasswordDTO.class);
-        assertMethodAuth(UserController.class, "toggleLock", "hasRole('ADMIN')", Long.class, boolean.class);
+        assertMethodAuthByName(AccountManagementMvcController.class, "details", "hasAnyRole('ADMIN', 'EXAM_OFFICER')");
+        assertEquals("hasRole('ADMIN')", AccountManagementMvcController.class.getAnnotation(PreAuthorize.class).value());
+        for (String operation : List.of("create", "edit", "reset", "lock")) {
+            var method = java.util.Arrays.stream(AccountManagementMvcController.class.getMethods())
+                    .filter(m -> m.getName().equals(operation)).findFirst().orElseThrow();
+            assertNull(method.getAnnotation(PreAuthorize.class), operation + " inherits the mandatory admin class gate");
+        }
     }
 
     @Test
     void lecturerControllerReadEndpointsAreProtectedAndBusyTimeIsValidated() throws NoSuchMethodException {
-                assertMethodAuth(LecturerController.class, "getLecturers", "hasAnyRole('ADMIN', 'EXAM_OFFICER')",
-                Long.class, Long.class, Boolean.class, String.class, Integer.class, Integer.class);
-        assertMethodAuth(LecturerController.class, "getLecturerById", "hasAnyRole('ADMIN', 'EXAM_OFFICER')", Long.class);
-        assertParamValidated(LecturerController.class.getMethod("registerBusyTime", BusyTimeDTO.class), 0);
+        assertMethodAuthByName(LecturerCatalogController.class, "list", "hasAnyRole('ADMIN','EXAM_OFFICER')");
+        assertMethodAuthByName(LecturerCatalogController.class, "detail", "hasAnyRole('ADMIN','EXAM_OFFICER')");
+        var register = java.util.Arrays.stream(LecturerBusyTimeController.class.getMethods())
+                .filter(m -> m.getName().equals("register")).findFirst().orElseThrow();
+        assertParamValidated(register, 1);
     }
 
     @Test
     void masterDataControllerProtectsAllImportAndInlineEditEndpoints() throws NoSuchMethodException {
-        assertMethodAuth(MasterDataController.class, "importRoomsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(MasterDataController.class, "importSubjectsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(MasterDataController.class, "importInvigilatorsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(MasterDataController.class, "importStudentsExcel", "hasRole('EXAM_OFFICER')", MultipartFile.class);
-        assertMethodAuth(MasterDataController.class, "saveInlineEditedData", "hasRole('EXAM_OFFICER')", InlineEditDTO.class);
+        for (Class<?> catalog : List.of(RoomCatalogController.class, SubjectCatalogController.class, LecturerCatalogController.class)) {
+            assertFalse(java.util.Arrays.stream(catalog.getDeclaredMethods())
+                    .anyMatch(m -> m.getName().equals("importExcel")), catalog.getSimpleName() + " direct import must be retired");
+            assertFalse(java.util.Arrays.stream(catalog.getDeclaredMethods())
+                    .map(m -> m.getAnnotation(org.springframework.web.bind.annotation.PostMapping.class))
+                    .filter(java.util.Objects::nonNull)
+                    .anyMatch(mapping -> java.util.stream.Stream.concat(java.util.Arrays.stream(mapping.path()),
+                            java.util.Arrays.stream(mapping.value())).anyMatch("/import"::equals)),
+                    catalog.getSimpleName() + " must not expose a direct import POST");
+        }
+        assertMethodAuthByName(MasterDataValidationMvcController.class, "edit", "hasRole('EXAM_OFFICER')");
+        for (String operation : List.of("start", "view", "edit", "apply", "discard")) {
+            assertMethodAuthByName(WorkbookImportMvcController.class, operation, "hasRole('EXAM_OFFICER')");
+        }
     }
 
     @Test
@@ -122,19 +131,24 @@ class ControllerRbacAnnotationsTest {
         assertMethodAuthByName(ScheduleConstraintMvcController.class, "saveSoft", "hasRole('EXAM_OFFICER')");
         assertMethodAuthByName(ScheduleConstraintMvcController.class, "saveTimeframe", "hasRole('EXAM_OFFICER')");
         assertNotNull(java.util.Arrays.stream(ScheduleWorkbenchController.class.getMethods()).filter(m -> m.getName().equals("warnings")).findFirst().orElseThrow());
-        assertMethodAuth(NotificationController.class, "triggerManualReminder24h", "hasAnyRole('ADMIN', 'EXAM_OFFICER')", Long.class);
+        assertEquals("hasAnyRole('ADMIN', 'EXAM_OFFICER')", NotificationMvcController.class.getAnnotation(PreAuthorize.class).value());
+        assertNotNull(java.util.Arrays.stream(NotificationMvcController.class.getMethods())
+                .filter(m -> m.getName().equals("trigger")).findFirst().orElseThrow());
     }
 
     @Test
     void portalExportEndpointsHavePreAuthorizeAnnotations() throws NoSuchMethodException {
-        assertMethodAuthByName(StudentPortalController.class, "lookupByMssv",
+        assertMethodAuthByName(StudentPortalMvcController.class, "lookup",
                 "hasAnyRole('ADMIN', 'EXAM_OFFICER') or (hasRole('STUDENT') and #mssv == authentication.name)");
-        assertMethodAuthByName(StudentPortalController.class, "exportMyExamsPdf",
+        assertMethodAuthByName(StudentPortalMvcController.class, "pdf",
                 "hasAnyRole('ADMIN', 'EXAM_OFFICER') or (hasRole('STUDENT') and (#mssv == null or #mssv.isBlank() or #mssv == authentication.name))");
-        assertMethodAuthByName(TeacherPortalController.class, "exportMyDutiesPdf",
-                "hasAnyRole('TEACHER', 'ADMIN')");
-        assertMethodAuthByName(TeacherPortalController.class, "exportMyDutiesIcs",
-                "hasAnyRole('TEACHER', 'ADMIN')");
+        assertEquals("hasAnyRole('TEACHER', 'ADMIN')", TeacherPortalMvcController.class.getAnnotation(PreAuthorize.class).value());
+        var teacherExport = java.util.Arrays.stream(TeacherPortalMvcController.class.getMethods())
+                .filter(m -> m.getName().equals("export")).findFirst().orElseThrow();
+        var mapping = teacherExport.getAnnotation(org.springframework.web.bind.annotation.GetMapping.class);
+        assertNotNull(mapping);
+        assertTrue(java.util.Arrays.stream(mapping.value()).anyMatch(v -> v.contains("pdf") && v.contains("ics")));
+        assertNull(teacherExport.getAnnotation(PreAuthorize.class), "export inherits mandatory class gate");
     }
 
     private void assertMethodAuthByName(Class<?> clazz, String methodName, String expectedExpr) {

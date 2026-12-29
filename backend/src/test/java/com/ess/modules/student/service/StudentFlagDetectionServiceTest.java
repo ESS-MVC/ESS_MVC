@@ -175,6 +175,25 @@ class StudentFlagDetectionServiceTest {
     }
 
     @Test
+    void mvcOverrideRejectsAnEnrollmentFromDifferentTermWithoutMutation() {
+        Student student = createStudent("450001", "K45-CNTT", "CNTT", 45);
+        StudentEnrollment wrongTerm = createEnrollment(65L, student, "IT3011", "K45_TOANCC", "CNTT");
+        StudentEnrollment rightTerm = createEnrollment(66L, student, "IT3011", "K45_TOANCC", "CNTT");
+        rightTerm.setSemesterId("2024.2");
+        var request = OverrideFlagRequest.builder().enrollmentType(EnrollmentType.RETAKE).reason("test").build();
+        when(studentEnrollmentRepository.findById(65L)).thenReturn(Optional.of(wrongTerm));
+        when(studentEnrollmentRepository.findById(66L)).thenReturn(Optional.of(rightTerm));
+        when(studentEnrollmentRepository.save(rightTerm)).thenReturn(rightTerm);
+        assertThatThrownBy(() -> flagDetectionService.overrideFlag(65L, "2024.2", request))
+                .isInstanceOf(BusinessException.class);
+        assertThat(wrongTerm.getEnrollmentType()).isEqualTo(EnrollmentType.REGULAR);
+        assertThat(wrongTerm.getIsManuallyOverridden()).isFalse();
+        verify(studentEnrollmentRepository, never()).save(wrongTerm);
+        assertThat(flagDetectionService.overrideFlag(66L, "2024.2", request).getEnrollmentType()).isEqualTo(EnrollmentType.RETAKE);
+        verify(studentEnrollmentRepository).save(rightTerm);
+    }
+
+    @Test
     @DisplayName("[ESS-59] Case 6: Cán bộ Khảo thí gọi API override cờ -> Cập nhật thành công và đổi isManuallyOverridden = true")
     void overrideFlag_WhenValid_ShouldUpdateFlagAndSetOverriddenTrue() {
         Student student = createStudent("450001", "K45-CNTT", "Khoa Công nghệ Thông tin", 45);

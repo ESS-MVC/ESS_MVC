@@ -13,7 +13,6 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -21,7 +20,6 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
@@ -187,14 +185,6 @@ public class SubjectCatalogController {
     public String remove(@PathVariable Long id, RedirectAttributes flash) {
         service.deleteSubject(id);
         flash.addFlashAttribute("notice", "Đã xóa môn học.");
-        return BACK;
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('EXAM_OFFICER')")
-    public String importExcel(@RequestParam("file") MultipartFile file, RedirectAttributes flash) {
-        try { CatalogUi.flashImport(flash, service.importCampusSubjectsFromExcel(file)); }
-        catch (BusinessException e) { CatalogUi.flashBusinessError(flash, e); }
         return BACK;
     }
 

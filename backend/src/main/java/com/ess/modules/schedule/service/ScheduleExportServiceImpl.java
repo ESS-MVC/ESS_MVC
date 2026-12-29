@@ -114,6 +114,8 @@ public class ScheduleExportServiceImpl implements ScheduleExportService {
                     "Chỉ cho phép xuất lịch thi chính thức khi phương án đã được phê duyệt (APPROVED hoặc PUBLISHED). Trạng thái hiện tại: "
                             + (status.isEmpty() ? "CHƯA XÁC ĐỊNH" : status));
         }
+        // Never export an unsupported policy as if it required only one MCQ proctor.
+        ExamStaffingPolicy.mcqProctorsForSchedule(schedule);
         return schedule;
     }
 
@@ -148,7 +150,7 @@ public class ScheduleExportServiceImpl implements ScheduleExportService {
                     RollCallDocumentBuilder.formatTimeSlot(session.getTimeSlot(), session.getDurationMinutes(), slotConfigs),
                     session.getRoom() != null ? safe(session.getRoom().getRoomCode()) : "",
                     formatInvigilator(invigilators, 0),
-                    invigilators.size() == 1 && ExamStaffingPolicy.requiredProctors(subject) == 1
+                    invigilators.size() == 1 && ExamStaffingPolicy.requiredForSchedule(subject, schedule) == 1
                             ? "Không yêu cầu" : formatInvigilator(invigilators, 1)
             ));
         }

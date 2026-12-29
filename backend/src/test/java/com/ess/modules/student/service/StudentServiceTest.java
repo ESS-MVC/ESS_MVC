@@ -36,6 +36,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayOutputStream;
@@ -1098,6 +1099,158 @@ class StudentServiceTest {
         verify(registrationRepository, never()).saveAll(anyCollection());
         verify(studentEnrollmentRepository).saveAll(anyCollection());
         verify(accountProvisioning).provision(anyCollection());
+    }
+
+    @Test
+    void managementProjectionMatchesLegacyGlobalMergeBeforeFilteringAndPaging() {
+        var subject = Subject.builder().subjectCode("MH01").subjectName("Kiểm thử").build();
+        var separateSubject = Subject.builder().subjectCode("MH02").subjectName("Đồ án").build();
+        var firstTerm = ExamSchedule.builder().id(11L).academicTerm("2026.1").status("PUBLISHED").build();
+        var secondTerm = ExamSchedule.builder().id(22L).academicTerm("2026.2").status("DRAFT").build();
+        var locked = ExamSchedule.builder().id(33L).academicTerm("2026.2").status("LOCKED").build();
+        var unknownTerm = ExamSchedule.builder().id(44L).academicTerm(null).status(null).build();
+        var blankTerm = ExamSchedule.builder().id(55L).academicTerm(" ").status("ADJUSTED").build();
+        var noTerm = ExamSchedule.builder().id(66L).academicTerm(null).status("REVIEW").build();
+        var registrations = List.of(
+                managementRegistration(1L, "46SV01", subject, firstTerm),
+                managementRegistration(2L, "46SV01", subject, secondTerm),
+                managementRegistration(3L, "46SV01", subject, locked),
+                managementRegistration(4L, "46SV02", subject, unknownTerm),
+                managementRegistration(5L, "46SV03", separateSubject, blankTerm),
+                managementRegistration(6L, "46SV01", subject, noTerm));
+        var student = Student.builder().id(10L).fullName("Nguyễn Văn An")
+                .className("K46").faculty("Khoa Toán").cohortYear(46).build();
+        var nullStudentFields = Student.builder().id(20L).fullName("Thiếu lớp và khoa").build();
+        var enrollments = List.of(
+                managementEnrollment(1L, "46SV01", "MH01", "2026.1", EnrollmentType.RETAKE, student),
+                managementEnrollment(2L, "46SV01", "MH01", "2026.2", EnrollmentType.ADVANCED, student),
+                managementEnrollment(3L, "46SV02", "MH01", "2026.3", EnrollmentType.COMPOSITE, student),
+                managementEnrollment(4L, "46SV03", "MH02", "2026.4", EnrollmentType.RETAKE, student),
+                managementEnrollment(5L, "46SV04", "MH02", "2026.4", EnrollmentType.REGULAR, nullStudentFields),
+                managementEnrollment(6L, "46SV05", "MH02", "2026.4", EnrollmentType.REGULAR, null));
+        when(registrationRepository.findAll()).thenReturn(registrations);
+        when(studentEnrollmentRepository.findAll()).thenReturn(enrollments);
+        var legacy = studentService.getAllRegistrations();
+        when(registrationRepository.findManagementRows()).thenReturn(
+                registrations.stream().map(StudentServiceTest::registrationProjection).toList());
+        when(studentEnrollmentRepository.findManagementRows()).thenReturn(
+                enrollments.stream().map(StudentServiceTest::enrollmentProjection).toList());
+
+        var all = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
+        assertThat(all.getTotalElements()).isEqualTo(8);
+        assertThat(all.getContent()).usingRecursiveComparison().ignoringFields("sbd", "seatNumber")
+                .isEqualTo(legacy);
+        assertThat(all.getContent()).extracting(StudentDTO::getSource)
+                .containsExactly("REGISTRATION", "REGISTRATION", "REGISTRATION", "REGISTRATION",
+                        "REGISTRATION", "REGISTRATION", "ENROLLMENT", "ENROLLMENT");
+        assertThat(all.getContent()).extracting(StudentDTO::getEnrollmentType).containsExactly(
+                EnrollmentType.RETAKE, EnrollmentType.ADVANCED, EnrollmentType.ADVANCED,
+                EnrollmentType.COMPOSITE, EnrollmentType.RETAKE, EnrollmentType.REGULAR,
+                EnrollmentType.REGULAR, EnrollmentType.REGULAR);
+        var draft = all.getContent().get(1);
+        assertThat(draft.getSbd()).isNull();
+        assertThat(draft.getSeatNumber()).isZero();
+        assertThat(draft.getId()).isEqualTo(2L);
+        assertThat(draft.getRegistrationId()).isEqualTo(2L);
+        assertThat(draft.getEnrollmentId()).isEqualTo(2L);
+        assertThat(draft.getScheduleId()).isEqualTo(22L);
+        assertThat(all.getContent().get(0).getSbd()).isEqualTo("SBD1");
+        assertThat(all.getContent().get(2).getSbd()).isEqualTo("SBD3");
+        assertThat(all.getContent().get(4).getSbd()).isEqualTo("SBD5");
+        assertThat(all.getContent().get(3).getSemesterId()).isEqualTo("2026.3");
+        assertThat(all.getContent().get(4).getSemesterId()).isEqualTo(" ");
+        assertThat(all.getContent().get(5).getEnrollmentId()).isNull();
+        assertThat(all.getContent().get(6).getClassGroup()).isNull();
+        assertThat(all.getContent().get(6).getFaculty()).isNull();
+        assertThat(all.getContent().get(7).getClassGroup()).isEqualTo("K46");
+        assertThat(all.getContent().get(7).getFaculty()).isEqualTo("Khoa Toán");
+        assertThat(registrations.get(1).getSbd()).isEqualTo("SBD2");
+
+        var second = studentService.getManagementPage("  KIỂM THỬ ", " 2026.2 ",
+                EnrollmentType.ADVANCED, PageRequest.of(1, 1));
+        assertThat(second.getTotalElements()).isEqualTo(2);
+        assertThat(second.getContent()).extracting(StudentDTO::getRegistrationId).containsExactly(3L);
+        var distant = studentService.getManagementPage("46SV01", null, null,
+                PageRequest.of(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        assertThat(distant.getContent()).isEmpty();
+        assertThat(distant.getTotalElements()).isEqualTo(4);
+        assertThat(studentService.getManagementPage("not-found", null, null, PageRequest.of(0, 1))
+                .getTotalElements()).isZero();
+        verify(registrationRepository, times(1)).findAll();
+        verify(studentEnrollmentRepository, times(1)).findAll();
+    }
+
+    @Test
+    void managementNormalizationCachesKeepLegacyTieRulesAndNeverSurviveARequest() {
+        var subject = Subject.builder().subjectCode("COL01").subjectName("Data").build();
+        var schedule = ExamSchedule.builder().id(77L).academicTerm("2026.1").status("PUBLISHED").build();
+        var one = managementRegistration(1L, "46000001", subject, schedule);
+        var two = managementRegistration(2L, "47000002", subject, schedule);
+        var three = managementRegistration(3L, "46000001", subject, schedule);
+        one.setClassGroup("K46");
+        one.setFullName("  Hoang   An ");
+        one.setFaculty(" KHOA  A ");
+        two.setClassGroup("K47");
+        two.setFullName("  Hoang   An ");
+        two.setFaculty("Khoa B");
+        three.setClassGroup(null);
+        three.setFullName(null);
+        three.setFaculty(null);
+        var records = List.of(one, two, three);
+        when(registrationRepository.findAll()).thenReturn(records);
+        when(studentEnrollmentRepository.findAll()).thenReturn(List.of());
+        when(registrationRepository.findManagementRows()).thenAnswer(invocation ->
+                records.stream().map(StudentServiceTest::registrationProjection).toList());
+        when(studentEnrollmentRepository.findManagementRows()).thenReturn(List.of());
+
+        var legacy = studentService.getAllRegistrations();
+        var first = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
+        assertThat(first.getContent()).usingRecursiveComparison().isEqualTo(legacy);
+        // Same registration/student IDs across calls, changed raw text and classification inputs.
+        one.setFullName("New Name");
+        one.setClassGroup("K48");
+        one.setFaculty("Khoa B");
+        var updated = studentService.getAllRegistrations();
+        var second = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
+        assertThat(second.getContent()).usingRecursiveComparison().isEqualTo(updated);
+        assertThat(second.getContent().getFirst().getFirstName()).isEqualTo("Name");
+        assertThat(second.getContent().getFirst().getCohort()).isEqualTo("K48");
+        assertThat(second.getContent().getFirst().getFaculty()).isEqualTo("Khoa B");
+        assertThat(first.getContent().getFirst().getFirstName()).isEqualTo("An");
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(second.getTotalElements()).isEqualTo(3);
+    }
+
+    private static StudentRegistration managementRegistration(long id, String mssv, Subject subject, ExamSchedule schedule) {
+        return StudentRegistration.builder().id(id).mssv(mssv).fullName("Nguyễn Văn An").classGroup("K46")
+                .faculty("Khoa Toán").major("Toán").examSession(ExamSession.builder()
+                        .subject(subject).examSchedule(schedule).build())
+                .sbd("SBD" + id).seatNumber((int) id).build();
+    }
+
+    private static StudentEnrollment managementEnrollment(long id, String code, String subject,
+                                                          String semester, EnrollmentType type, Student student) {
+        return StudentEnrollment.builder().id(id).studentCode(code).subjectCode(subject).subjectName("Môn " + subject)
+                .semesterId(semester).courseClassCode("K46").subjectFaculty("Khoa Toán").enrollmentType(type)
+                .flagReason("Explicit " + type).isManuallyOverridden(true).student(student).build();
+    }
+
+    private static Object[] registrationProjection(StudentRegistration row) {
+        var session = row.getExamSession();
+        var schedule = session.getExamSchedule();
+        return new Object[]{row.getId(), row.getMssv(), row.getFullName(), row.getClassGroup(), row.getFaculty(),
+                row.getMajor(), session.getSubject().getSubjectCode(), session.getSubject().getSubjectName(),
+                schedule.getAcademicTerm(), schedule.getId(), schedule.getStatus(), row.getSbd(), row.getSeatNumber()};
+    }
+
+    private static Object[] enrollmentProjection(StudentEnrollment row) {
+        var s = row.getStudent();
+        return new Object[]{row.getId(), row.getStudentCode(), row.getSubjectCode(), row.getSubjectName(),
+                row.getSemesterId(), row.getCourseClassCode(), row.getSubjectFaculty(), row.getEnrollmentType(),
+                row.getFlagReason(), s == null ? null : s.getId(), s == null ? null : s.getFullName(),
+                s == null ? null : s.getMiddleName(), s == null ? null : s.getFirstName(),
+                s == null ? null : s.getClassName(), s == null ? null : s.getFaculty(),
+                s == null ? null : s.getCohortYear()};
     }
 
 }

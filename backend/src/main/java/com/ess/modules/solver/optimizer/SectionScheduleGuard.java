@@ -14,11 +14,18 @@ public final class SectionScheduleGuard {
     private record Assignment(Long subject, String student, Long faculty, Long section) {}
 
     public static boolean isSectionPolicy(ExamSchedule schedule) {
-        return schedule != null && schedule.getPolicyVersion() >= 2;
+        return schedule != null && (schedule.getPolicyVersion() == ExamStaffingPolicy.CAMPUS_ONE_MCQ_POLICY
+                || schedule.getPolicyVersion() == ExamStaffingPolicy.CAMPUS_TWO_MCQ_POLICY);
     }
 
-    /** Historical schedules remain readable; new writes in the MVC runtime require V2 provenance. */
+    /** Unknown versions cannot be treated as legacy defaults during mutation or validation. */
+    public static void requireSupportedPolicy(ExamSchedule schedule) {
+        if (schedule != null) ExamStaffingPolicy.mcqProctorsForSchedule(schedule);
+    }
+
+    /** Historical schedules remain readable; new writes require a supported Campus provenance. */
     public static void requireCampusWrite(ExamSchedule schedule) {
+        requireSupportedPolicy(schedule);
         if (!isSectionPolicy(schedule)) {
             throw SectionDemandCompiler.bad("Phương án lịch cũ thiếu dữ liệu lớp học phần. Hãy sinh lại theo chính sách Campus trước khi chỉnh hoặc công bố.");
         }
@@ -26,6 +33,7 @@ public final class SectionScheduleGuard {
 
     /** Returns a valid direct anchor for a prospective team; no automatic mutation here. */
     public static Long requireTeachingTeam(ExamSession session, SectionSnapshot current, List<Invigilator> prospective) {
+        requireSupportedPolicy(session.getExamSchedule());
         if (!isSectionPolicy(session.getExamSchedule())) return null;
         if (!SubjectPolicy.isPracticalOrOral(session.getSubject())) {
             if (session.getCourseSectionId()!=null && current==null)
@@ -59,6 +67,7 @@ public final class SectionScheduleGuard {
 
     public static void requireComplete(ExamSchedule schedule, List<SectionDemandCompiler.Demand> demands,
             List<ExamSession> sessions) {
+        requireSupportedPolicy(schedule);
         if (!isSectionPolicy(schedule)) return;
         Set<Assignment> expected = new HashSet<>(), actual = new HashSet<>();
         Map<Long,SectionSnapshot> byId = new HashMap<>();

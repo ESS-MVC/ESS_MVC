@@ -1,10 +1,9 @@
 package com.ess.mvc.portal;
 
-import com.ess.modules.lecturer.controller.TeacherPortalController;
+import com.ess.modules.lecturer.service.TeacherDutyExportPortalService;
 import com.ess.modules.lecturer.service.InvigilatorDutyService;
 import com.ess.modules.lecturer.service.TeacherDutyPortalService;
 import com.ess.modules.lecturer.service.TeacherWithdrawalPortalService;
-import com.ess.modules.student.controller.StudentPortalController;
 import com.ess.modules.student.service.StudentPortalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -23,7 +22,7 @@ class PortalMvcAdaptersTest {
     @Test
     void personalExamsUseAuthenticatedStudentAndNeverCachePage() {
         var service = mock(StudentPortalService.class);
-        var controller = new StudentPortalMvcController(service, mock(StudentPortalController.class));
+        var controller = new StudentPortalMvcController(service);
         var actor = new UsernamePasswordAuthenticationToken("TEST-STUDENT", "", List.of());
         var model = new ExtendedModelMap();
         var response = new MockHttpServletResponse();
@@ -38,7 +37,7 @@ class PortalMvcAdaptersTest {
     void teacherSubmissionUsesPrincipalAndForwardsEvidenceToExistingService() {
         var withdrawal = mock(TeacherWithdrawalPortalService.class);
         var controller = new TeacherPortalMvcController(mock(TeacherDutyPortalService.class), withdrawal,
-                mock(TeacherPortalController.class));
+                mock(TeacherDutyExportPortalService.class));
         var actor = new UsernamePasswordAuthenticationToken("GV01", "", List.of());
         var evidence = new MockMultipartFile("evidence", "example.pdf", "application/pdf", new byte[0]);
 

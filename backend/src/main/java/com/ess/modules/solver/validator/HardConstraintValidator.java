@@ -295,7 +295,7 @@ public class HardConstraintValidator {
                     : Collections.emptyList();
 
             Subject subject = session.getSubject();
-            int requiredProctors = ExamStaffingPolicy.requiredProctors(subject);
+            int requiredProctors = ExamStaffingPolicy.requiredForSession(session);
             // HC-04: Đủ đúng số giám thị khác nhau theo hình thức thi và loại môn.
             long distinctTeachers = invigilators.stream()
                     .filter(Objects::nonNull).map(Invigilator::getId).filter(Objects::nonNull).distinct().count();
@@ -482,6 +482,8 @@ public class HardConstraintValidator {
             Function<Set<Long>, Map<Long, String>> conflictNames) {
         ExamSession simulatedSession = ExamSession.builder()
                 .id(movingSession.getId())
+                .examSchedule(movingSession.getExamSchedule())
+                .durationMinutes(movingSession.getDurationMinutes())
                 .examDate(targetDate)
                 .timeSlot(targetSlot)
                 .room(targetRoom)

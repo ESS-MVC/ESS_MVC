@@ -13,6 +13,7 @@ import com.ess.modules.schedule.repository.ExamScheduleRepository;
 import com.ess.modules.schedule.repository.ExamSessionRepository;
 import com.ess.modules.schedule.repository.ScheduleUnlockRequestRepository;
 import com.ess.modules.solver.optimizer.SolverDraftScope;
+import com.ess.modules.solver.optimizer.SectionScheduleGuard;
 import com.ess.modules.solver.repository.SolverJobRepository;
 import com.ess.modules.solver.validator.HardConstraintValidator;
 import com.ess.modules.student.repository.StudentEnrollmentRepository;
@@ -161,6 +162,7 @@ public class ScheduleLifecycleService {
         ExamSchedule schedule = examScheduleRepository.findByIdForUpdate(scheduleId)
                 .or(() -> examScheduleRepository.findById(scheduleId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch thi với mã: " + scheduleId));
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         ScheduleStateTransitions.requireDraftForSubmission(schedule);
         validateForReview(schedule);
         String before = "{\"status\":\"" + schedule.getStatus() + "\",\"isLocked\":" + schedule.isLocked() + "}";
@@ -181,6 +183,7 @@ public class ScheduleLifecycleService {
         ExamSchedule schedule = examScheduleRepository.findByIdForUpdate(scheduleId)
                 .or(() -> examScheduleRepository.findById(scheduleId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch thi với mã: " + scheduleId));
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         ScheduleStateTransitions.requirePendingForApproval(schedule);
         // Data may have changed since submission. Recheck while holding the schedule lock.
         validateForReview(schedule);
@@ -199,6 +202,7 @@ public class ScheduleLifecycleService {
         if (sectionMutation != null && sectionMutation.enabled()) sectionMutation.lockBeforeReads();
         requirePublicationIsolation();
         ExamSchedule schedule = lockApprovedScheduleForPublication(scheduleId);
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         getPublicationChecks().requirePublishable(scheduleId, schedule);
         // Keep the accepted version's slot snapshot, including published time rendering.
         captureSlotSnapshot(schedule, false);
@@ -317,6 +321,7 @@ public class ScheduleLifecycleService {
                 .or(() -> examScheduleRepository.findById(scheduleId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch thi với mã: " + scheduleId));
 
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         if (STATUS_PUBLISHED.equalsIgnoreCase(schedule.getStatus()) || schedule.isLocked()) {
             throw new BusinessException(HttpStatus.CONFLICT.value(),
                     "Lịch thi đã công bố và khóa cứng. Vui lòng sử dụng quy trình yêu cầu mở khóa khẩn cấp.");

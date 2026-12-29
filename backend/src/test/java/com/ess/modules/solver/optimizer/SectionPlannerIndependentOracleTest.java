@@ -25,19 +25,25 @@ class SectionPlannerIndependentOracleTest {
     private static final LocalDate DAY=LocalDate.of(2038,1,4);
     private static final int DURATION=60, BUFFER=20;
     private record W(int slot, int minute) {}
-    private record R(long id,String type) {}
+    private record R(long id,String type,int capacity) { R(long id,String type){this(id,type,1);} }
     private record T(long id,long dept,int quota) {}
     private record Demand(String student,long section,long direct) {}
     private record Booking(int start,int end,long room,Set<Long> teachers,Set<String> students) {}
     private record Block(int start,int end,Long room,Long teacher) {}
     private record Busy(long teacher,int slot) {}
     private record Case(String format,List<W> windows,List<R> rooms,List<T> staff,List<Demand> demands,
-                        List<Booking> reserved,List<Block> blocks,Set<Busy> busy,Map<Long,Integer> priorQuota) {}
+                        List<Booking> reserved,List<Block> blocks,Set<Busy> busy,Map<Long,Integer> priorQuota,
+                        int mcqProctors) {
+        Case(String format,List<W> windows,List<R> rooms,List<T> staff,List<Demand> demands,
+             List<Booking> reserved,List<Block> blocks,Set<Busy> busy,Map<Long,Integer> priorQuota) {
+            this(format,windows,rooms,staff,demands,reserved,blocks,busy,priorQuota,1);
+        }
+    }
     private record Pick(Demand demand,W w,R room,List<T> team) {}
     private static LocalDateTime at(int m){return DAY.atStartOfDay().plusMinutes(m);}
     private static boolean overlaps(int a,int b,int c,int d){return a<d && c<b;}
     private static boolean practical(Case c){return c.format.equals("ORAL") || c.format.equals("COMPUTER_PRACTICE");}
-    private static int size(Case c){return c.format.equals("MULTIPLE_CHOICE")?1:2;}
+    private static int size(Case c){return c.format.equals("MULTIPLE_CHOICE")?c.mcqProctors:2;}
     private static Set<Long> ids(List<T> team){return team.stream().map(T::id).collect(Collectors.toSet());}
     private static List<List<T>> teams(Case c){
         var out=new ArrayList<List<T>>();
@@ -53,7 +59,8 @@ class SectionPlannerIndependentOracleTest {
         if(practical(c)) {
             if(!next.room.type.equals("LAB") || !ids(next.team).contains(next.demand.direct)
                     || next.team.stream().anyMatch(t->t.dept!=7))return false;
-        }else if(c.format.equals("ESSAY") && next.team.get(0).dept==next.team.get(1).dept)return false;
+        }else if(c.format.equals("ESSAY") && (next.team.get(0).dept<=0 || next.team.get(1).dept<=0
+                || next.team.get(0).dept==next.team.get(1).dept))return false;
         if(!practical(c) && chosen.stream().anyMatch(p->p.w.slot!=next.w.slot))return false;
         int start=next.w.minute,end=start+DURATION+BUFFER;
         Set<Long> teachers=ids(next.team);
@@ -85,7 +92,7 @@ class SectionPlannerIndependentOracleTest {
                 .faculty("Chung").examFormat(c.format).responsibleDepartmentId(7L).defaultDuration(DURATION)
                 .specialRoomRequirement(practical(c)?"LAB":"NONE").build();
         var windows=c.windows.stream().map(w->new SectionCandidatePlanner.Window(DAY,w.slot,at(w.minute).toLocalTime(),90,BUFFER)).toList();
-        var rooms=c.rooms.stream().map(r->Room.builder().id(r.id).roomCode("R"+r.id).roomType(r.type).capacity(1).isActive(true).build()).toList();
+        var rooms=c.rooms.stream().map(r->Room.builder().id(r.id).roomCode("R"+r.id).roomType(r.type).capacity(r.capacity).isActive(true).build()).toList();
         var staff=c.staff.stream().map(t->Invigilator.builder().id(t.id).facultyId(1L).departmentId(t.dept).maxDutySlots(t.quota).isActive(true).build()).toList();
         var occupied=c.reserved.stream().map(b->new SectionCandidatePlanner.Occupancy(at(b.start),at(b.end),b.room,b.teachers,b.students)).toList();
         var busy=c.busy.stream().map(b->BusyTimeDTO.builder().teacherId(b.teacher).busyDate(DAY).busySlot(b.slot).build()).toList();
@@ -105,7 +112,8 @@ class SectionPlannerIndependentOracleTest {
                 :c.format.equals("ESSAY")?new Hc07DepartmentPolicy.Requirement(Hc07DepartmentPolicy.Rule.DIFFERENT_DEPARTMENTS,null)
                 :Hc07DepartmentPolicy.NOT_APPLICABLE;
         var planner=new SectionCandidatePlanner(windows,rooms,staff,blocks,busy,occupied,c.priorQuota,()->{});
-        return planner.planSubject(ExamSchedule.builder().academicTerm("ORACLE-HK1").policyVersion(2).build(),demands,req).orElse(List.of());
+        return planner.planSubject(ExamSchedule.builder().academicTerm("ORACLE-HK1")
+                .policyVersion(c.mcqProctors==2?3:2).build(),demands,req).orElse(List.of());
     }
     private static void assertWitness(Case c,List<ExamSession> plan,String label){
         List<Pick> seen=new ArrayList<>();Set<String> students=new HashSet<>();
@@ -147,4 +155,126 @@ class SectionPlannerIndependentOracleTest {
         assertTrue(yes>0 && no>0,"Need both feasible and mathematically infeasible cases: "+yes+"/"+no);
         System.out.println("Independent exact tiny-domain witness: "+yes+" feasible, "+no+" infeasible, 96 total");
     }
+
+    @Test void exhaustiveEssayPairBoundAcrossSmallDepartmentDistributionsAndAvailability() {
+        int yes=0,no=0,total=0;
+        // Exhaust every assignment of 4 eligible/invalid department labels to 4 staff (3^4).
+        for(int mask=0;mask<81;mask++) for(int availability=0;availability<4;availability++) {
+            int code=mask;
+            var staff=new ArrayList<T>();
+            for(int i=1;i<=4;i++) {
+                long department=switch(code%3){case 0->0;case 1->7;default->8;}; code/=3;
+                staff.add(new T(i,department,i==1&&availability==1?1:0));
+            }
+            var c=new Case("ESSAY",List.of(new W(1,450),new W(2,530)),
+                    List.of(new R(11,"STANDARD"),new R(12,"LAB")),staff,
+                    List.of(new Demand("S1",10,0),new Demand("S2",20,0)),
+                    availability==2?List.of(new Booking(480,530,99,Set.of(3L),Set.of())):List.of(),
+                    availability==3?List.of(new Block(450,530,null,4L)):List.of(),
+                    availability==1?Set.of(new Busy(2,1)):Set.of(),
+                    availability==1?Map.of(1L,1):Map.of());
+            boolean expected=exact(c,0,new ArrayList<>());if(expected)yes++;else no++;
+            String label="essay-distribution="+mask+" availability="+availability;var produced=plan(c);
+            assertEquals(expected,!produced.isEmpty(),label);
+            if(expected)assertWitness(c,produced,label);
+            total++;
+        }
+        assertEquals(324,total);assertTrue(yes>0&&no>0);
+        System.out.println("Independent exhaustive essay pair capacity: "+yes+" feasible, "+no+" infeasible, "+total+" total");
+    }
+
+    // Independent enumeration: choose any remaining room and any disjoint admissible pair.
+    // No N/M/K formula, no production helper, no assumption about which pair is preferred.
+    private static boolean capacityWitness(Case c,W w,int remaining,Set<Long> usedRooms,Set<Long> usedStaff) {
+        if(remaining<=0)return true;
+        for(R r:c.rooms)if(!usedRooms.contains(r.id))for(List<T> pair:teams(c)) {
+            if(!Collections.disjoint(ids(pair),usedStaff))continue;
+            var pick=new Pick(c.demands.getFirst(),w,r,pair);
+            if(!admissible(c,pick,List.of()))continue;
+            usedRooms.add(r.id);usedStaff.addAll(ids(pair));
+            if(capacityWitness(c,w,remaining-r.capacity,usedRooms,usedStaff))return true;
+            usedRooms.remove(r.id);usedStaff.removeAll(ids(pair));
+        }
+        return false;
+    }
+
+    @Test void exhaustiveUnevenCapacityResidualFeasibility() {
+        int yes=0,no=0;
+        // Uneven room capacities, four staff across three departments, variable exact roster.
+        // 6^? is bounded: at most two rooms are staffable; 324 deterministic cases.
+        for(int mask=0;mask<81;mask++)for(int scenario=0;scenario<4;scenario++){
+            int code=mask;
+            var staff=new ArrayList<T>();
+            for(int i=1;i<=4;i++){staff.add(new T(i,7+code%3,scenario==2&&i==1?1:0));code/=3;}
+            var windows=List.of(new W(1,450));
+            var rooms=List.of(new R(11,"STANDARD",3),new R(12,"STANDARD",2),new R(13,"STANDARD",1));
+            int need=scenario+2;
+            var demands=new ArrayList<Demand>();
+            for(int i=0;i<need;i++)demands.add(new Demand("S"+i,10,0));
+            var c=new Case("ESSAY",windows,rooms,staff,demands,
+                    scenario==3?List.of(new Booking(450,530,13,Set.of(),Set.of())):List.of(),
+                    scenario==1?List.of(new Block(450,530,null,4L)):List.of(),
+                    Set.of(),scenario==2?Map.of(1L,1):Map.of());
+            boolean expected=capacityWitness(c,windows.getFirst(),need,new HashSet<>(),new HashSet<>());
+            var produced=plan(c);String label="uneven mask="+mask+" scenario="+scenario;
+            assertEquals(expected,!produced.isEmpty(),label);
+            if(expected){
+                yes++;
+                var usedRooms=new HashSet<Long>();var usedStaff=new HashSet<Long>();var found=new HashSet<String>();
+                for(var session:produced){
+                    R r=rooms.stream().filter(x->x.id==session.getRoom().getId()).findFirst().orElseThrow();
+                    var pair=session.getInvigilators().stream().map(i->staff.stream().filter(t->t.id==i.getId()).findFirst().orElseThrow()).toList();
+                    assertTrue(usedRooms.add(r.id),label);assertTrue(Collections.disjoint(usedStaff,ids(pair)),label);
+                    usedStaff.addAll(ids(pair));
+                    assertTrue(admissible(c,new Pick(demands.getFirst(),windows.getFirst(),r,pair),List.of()),label);
+                    assertEquals(1,session.getTimeSlot(),label);
+                    assertTrue(session.getRegistrations().size()<=r.capacity,label);
+                    for(var reg:session.getRegistrations())assertTrue(found.add(reg.getMssv()),label);
+                }
+                assertEquals(demands.stream().map(Demand::student).collect(Collectors.toSet()),found,label);
+            }else no++;
+        }
+        assertEquals(324,yes+no);assertTrue(yes>0&&no>0);
+        System.out.println("Independent uneven capacity residual oracle: "+yes+" feasible, "+no+" infeasible, "+(yes+no)+" total");
+    }
+
+
+    @Test void exhaustiveSingleStaffUnevenRoomCapacity() {
+        exhaustiveMcqStaffUnevenRoomCapacity(1);
+    }
+
+    @Test void exhaustiveMcqTwoStaffUnevenRoomCapacity() {
+        exhaustiveMcqStaffUnevenRoomCapacity(2);
+    }
+
+    private void exhaustiveMcqStaffUnevenRoomCapacity(int mode) {
+        int yes=0,no=0;
+        for(int mask=0;mask<16;mask++)for(int scenario=0;scenario<4;scenario++)for(int need=1;need<=5;need++){
+            var staff=new ArrayList<T>();for(int i=1;i<=4;i++)if((mask&(1<<(i-1)))!=0)staff.add(new T(i,i%2==0?0:7,scenario==2&&i==1?1:0));
+            var windows=List.of(new W(1,450)); var rooms=List.of(new R(11,"COMPUTER_ROOM",3),new R(12,"STANDARD",2),new R(13,"LAB",1));
+            var demands=new ArrayList<Demand>();for(int i=0;i<need;i++)demands.add(new Demand("S"+i,10,0));
+            var c=new Case("MULTIPLE_CHOICE",windows,rooms,staff,demands,
+                    scenario==3?List.of(new Booking(480,530,13,Set.of(3L),Set.of())):List.of(),
+                    scenario==1?List.of(new Block(450,530,null,4L)):List.of(),
+                    scenario==2?Set.of(new Busy(2,1)):Set.of(),scenario==2?Map.of(1L,1):Map.of(),mode);
+            boolean expected=capacityWitness(c,windows.getFirst(),need,new HashSet<>(),new HashSet<>());
+            var produced=plan(c);String label="MCQ"+mode+" mask="+mask+" scenario="+scenario+" roster="+need;
+            assertEquals(expected,!produced.isEmpty(),label);
+            if(expected){
+                yes++;var usedRooms=new HashSet<Long>();var usedStaff=new HashSet<Long>();var found=new HashSet<String>();
+                for(var session:produced){
+                    R room=rooms.stream().filter(x->x.id==session.getRoom().getId()).findFirst().orElseThrow();
+                    var team=session.getInvigilators().stream().map(i->staff.stream().filter(t->t.id==i.getId()).findFirst().orElseThrow()).toList();
+                    assertTrue(usedRooms.add(room.id),label);assertTrue(Collections.disjoint(usedStaff,ids(team)),label);usedStaff.addAll(ids(team));
+                    assertTrue(admissible(c,new Pick(demands.getFirst(),windows.getFirst(),room,team),List.of()),label);
+                    assertEquals(1,session.getTimeSlot(),label);assertTrue(session.getRegistrations().size()<=room.capacity,label);
+                    for(var reg:session.getRegistrations())assertTrue(found.add(reg.getMssv()),label);
+                }
+                assertEquals(demands.stream().map(Demand::student).collect(Collectors.toSet()),found,label);
+            }else no++;
+        }
+        assertEquals(320,yes+no);assertTrue(yes>0&&no>0);
+        System.out.println("Independent MCQ"+mode+" staff capacity oracle: "+yes+" feasible, "+no+" infeasible, "+(yes+no)+" total");
+    }
+
 }

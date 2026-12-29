@@ -2,6 +2,7 @@ package com.ess.modules.solver.optimizer;
 
 import com.ess.modules.constraint.repository.ExamTimeframeConfigRepository;
 import com.ess.modules.constraint.service.TimeframePolicy;
+import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import com.ess.modules.constraint.timeblock.ScheduleTimeBlockService;
 import com.ess.modules.lecturer.repository.LecturerBusyTimeRepository;
 import com.ess.modules.lecturer.service.ExamBusyTimeSnapshot;
@@ -64,6 +65,7 @@ public class SectionMutationGuard {
     /** Caller has the shared lock; uses exact roster and actual slot time. No direct write. */
     @Transactional(propagation=Propagation.MANDATORY)
     public void verifyCandidate(ExamSchedule schedule,List<ExamSession> projected,boolean requireWholeTerm) {
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         if (!SectionScheduleGuard.isSectionPolicy(schedule)) return;
         var request=scopeRequest(schedule,requireWholeTerm);
         var demands=planning.demand(request);
@@ -176,6 +178,7 @@ public class SectionMutationGuard {
 
     /** Execute only after the shared lock and schedule/session locks have been acquired. */
     public void validateMove(ExamSession current, Room room, LocalDate date, int slot) {
+        SectionScheduleGuard.requireSupportedPolicy(current.getExamSchedule());
         if (!SectionScheduleGuard.isSectionPolicy(current.getExamSchedule())) return;
         var projected=copy(current,room,date,slot,current.getInvigilators(),current.getDirectTeacherIdSnapshot());
         verifyCandidate(current.getExamSchedule(),replaceInSchedule(current,projected),false);
@@ -183,6 +186,7 @@ public class SectionMutationGuard {
 
     /** Must be called before editing the managed team; caller updates the returned anchor and audit atomically. */
     public Long validateReplacement(ExamSession current,List<Invigilator> prospective) {
+        SectionScheduleGuard.requireSupportedPolicy(current.getExamSchedule());
         if (!SectionScheduleGuard.isSectionPolicy(current.getExamSchedule())) return current.getDirectTeacherIdSnapshot();
         var section=current.getCourseSectionId()!=null?sections.lockSnapshot(current.getCourseSectionId()):null;
         Long anchor=SectionScheduleGuard.requireTeachingTeam(current,section,prospective);
@@ -224,6 +228,7 @@ public class SectionMutationGuard {
             if(ids.size()!=codes.size()) throw SectionDemandCompiler.bad("Phạm vi môn thi đã thay đổi.");
         }
         return ScheduleRequestDTO.builder().academicTerm(s.getAcademicTerm()).organizingFacultyId(entireTerm?null:s.getOrganizingFacultyId())
-                .subjectIds(ids).startDate(s.getStartDate()).endDate(s.getEndDate()).build();
+                .subjectIds(ids).startDate(s.getStartDate()).endDate(s.getEndDate())
+                .mcqProctors(ExamStaffingPolicy.mcqProctorsForSchedule(s)).build();
     }
 }

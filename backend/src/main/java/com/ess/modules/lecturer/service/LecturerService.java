@@ -7,6 +7,7 @@ import com.ess.modules.auth.entity.Role;
 import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.RoleRepository;
 import com.ess.modules.auth.repository.UserRepository;
+import com.ess.modules.constraint.entity.ExamTimeframeConfig;
 import com.ess.modules.constraint.repository.ExamTimeframeConfigRepository;
 import com.ess.modules.lecturer.dto.BusyTimeDTO;
 import com.ess.modules.lecturer.dto.LecturerDTO;
@@ -25,8 +26,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -102,21 +106,42 @@ public class LecturerService {
         if (invigilatorRepository.existsByTeacherCode(code)) {
             throw new BusinessException("Mã giảng viên '" + dto.getTeacherCode() + "' đã tồn tại");
         }
+        Optional<User> existingAccount = findMatchingTeacherAccount(code);
         Invigilator invigilator = new Invigilator();
         invigilator.setTeacherCode(code);
         invigilator.setActive(true);
 
         Invigilator saved = invigilatorRepository.save(applyChanges(invigilator, dto));
-        autoProvisionLecturerUser(saved);
+        autoProvisionLecturerUser(saved, existingAccount);
         log.info("Tạo mới thành công giảng viên: {}", saved.getFullName());
         return mapToDTO(saved);
     }
 
-    private void autoProvisionLecturerUser(Invigilator inv) {
-        if (userRepository == null || roleRepository == null || passwordEncoder == null) {
-            return;
+    static boolean hasTeacherRole(User user) {
+        return user.getRole() != null && "ROLE_TEACHER".equals(user.getRole().getRoleName());
+    }
+
+    private Optional<User> findMatchingTeacherAccount(String code) {
+        if (userRepository == null) {
+            return Optional.empty();
         }
-        if (userRepository.existsByUsername(inv.getTeacherCode())) {
+        Optional<User> existing = userRepository.findByUsername(code);
+        if (existing.isPresent() && !hasTeacherRole(existing.get())) {
+            throw new BusinessException("Mã giảng viên trùng với tài khoản không có vai trò giảng viên.");
+        }
+        return existing;
+    }
+
+    private void lockLinkedTeacherAccount(Optional<User> account) {
+        account.ifPresent(user -> {
+            user.setLocked(true);
+            userRepository.save(user);
+        });
+    }
+
+    private void autoProvisionLecturerUser(Invigilator inv, Optional<User> existingAccount) {
+        if (userRepository == null || roleRepository == null || passwordEncoder == null
+                || existingAccount.isPresent()) {
             return;
         }
 
@@ -140,9 +165,16 @@ public class LecturerService {
     @Transactional
     public LecturerDTO updateLecturer(Long id, LecturerDTO dto) {
         lockSchedulingPolicy();
-        Invigilator invigilator = applyChanges(findOrThrow(id), dto);
+        Invigilator invigilator = findOrThrow(id);
+        Optional<User> account = findMatchingTeacherAccount(invigilator.getTeacherCode());
+        applyChanges(invigilator, dto);
         invigilator.setActive(dto.isActive());
-        return mapToDTO(invigilatorRepository.save(invigilator));
+        Invigilator saved = invigilatorRepository.save(invigilator);
+        if (!saved.isActive()) {
+            lockLinkedTeacherAccount(account);
+        }
+        // Reactivating an invigilator must not unlock an independently locked account.
+        return mapToDTO(saved);
     }
 
     /** Ngung phan cong: chuyen sang khong hoat dong, giu nguyen lich su coi thi. */
@@ -150,15 +182,10 @@ public class LecturerService {
     public void deactivateLecturer(Long id) {
         lockSchedulingPolicy();
         Invigilator invigilator = findOrThrow(id);
+        Optional<User> account = findMatchingTeacherAccount(invigilator.getTeacherCode());
         invigilator.setActive(false);
         invigilatorRepository.save(invigilator);
-
-        if (userRepository != null) {
-            userRepository.findByUsername(invigilator.getTeacherCode()).ifPresent(u -> {
-                u.setLocked(true);
-                userRepository.save(u);
-            });
-        }
+        lockLinkedTeacherAccount(account);
         log.info("Đã ngừng phân công giảng viên: {}", invigilator.getFullName());
     }
 
@@ -188,16 +215,15 @@ public class LecturerService {
         if (busyTime.getBusySlot() < MIN_BUSY_SLOT || busyTime.getBusySlot() > MAX_BUSY_SLOT) {
             throw new BusinessException("Ca bận phải nằm trong khoảng từ " + MIN_BUSY_SLOT + " đến " + MAX_BUSY_SLOT);
         }
+        if (busyTime.getReason() != null && busyTime.getReason().length() > 255) {
+            throw new BusinessException("Lý do ca bận không được vượt quá 255 ký tự.");
+        }
         Invigilator invigilator = invigilatorRepository.findById(busyTime.getTeacherId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giảng viên"));
 
         requireConfiguredBusyTime(busyTime);
 
-        if (busyTimeRepository.existsByTeacherIdAndBusyDateAndBusySlot(
-                busyTime.getTeacherId(), busyTime.getBusyDate(), busyTime.getBusySlot())) {
-            throw new BusinessException("Giảng viên đã đăng ký ca bận này (ngày "
-                    + busyTime.getBusyDate() + ", ca " + busyTime.getBusySlot() + ")");
-        }
+        requireNotRegistered(busyTime.getTeacherId(), busyTime.getBusyDate(), busyTime.getBusySlot());
 
         LecturerBusyTime saved = busyTimeRepository.save(LecturerBusyTime.builder()
                 .teacherId(busyTime.getTeacherId())
@@ -211,12 +237,56 @@ public class LecturerService {
         return mapBusyToDTO(saved, invigilator);
     }
 
-    /** Danh sach ca ban cua mot giang vien, sap xep theo ngay roi theo ca. */
+    /** Same-day MVC selection: validate everything before writing, in one transaction. */
+    @Transactional(rollbackFor = Exception.class)
+    public void registerBusyTimes(Long teacherId, LocalDate date, List<Integer> slots, String reason) {
+        lockSchedulingPolicy();
+        if (teacherId == null || date == null || slots == null || slots.isEmpty()
+                || slots.size() > MAX_BUSY_SLOT) {
+            throw new BusinessException("Hãy chọn giảng viên, ngày bận và từ 1 đến 4 ca.");
+        }
+        if (reason != null && reason.length() > 255) {
+            throw new BusinessException("Lý do ca bận không được vượt quá 255 ký tự.");
+        }
+        var uniqueSlots = new LinkedHashSet<Integer>();
+        for (Integer slot : slots) {
+            if (slot == null || slot < MIN_BUSY_SLOT || slot > MAX_BUSY_SLOT) {
+                throw new BusinessException("Ca bận phải nằm trong khoảng từ " + MIN_BUSY_SLOT + " đến " + MAX_BUSY_SLOT);
+            }
+            if (!uniqueSlots.add(slot)) {
+                throw new BusinessException("Ca bận bị chọn trùng: " + slot);
+            }
+        }
+
+        findOrThrow(teacherId);
+        var timeframe = timeframeRepository.findTopByOrderByIdDesc().orElse(null);
+        requireConfiguredBusyDate(date, timeframe);
+        for (Integer slot : uniqueSlots) {
+            requireConfiguredBusySlot(slot, timeframe);
+            requireNotRegistered(teacherId, date, slot);
+        }
+
+        // The DB unique constraint is the final safeguard; a failed flush rolls back the whole command.
+        busyTimeRepository.saveAllAndFlush(uniqueSlots.stream()
+                .map(slot -> LecturerBusyTime.builder()
+                        .teacherId(teacherId).busyDate(date).busySlot(slot).reason(reason).build())
+                .toList());
+    }
+
+    private void requireNotRegistered(Long teacherId, LocalDate date, int slot) {
+        if (busyTimeRepository.existsByTeacherIdAndBusyDateAndBusySlot(teacherId, date, slot)) {
+            throw new BusinessException("Giảng viên đã đăng ký ca bận này (ngày " + date + ", ca " + slot + ")");
+        }
+    }
+
     /** Busy declarations are valid only in the current exam calendar (ESS-95). */
     private void requireConfiguredBusyTime(BusyTimeDTO busyTime) {
         var timeframe = timeframeRepository.findTopByOrderByIdDesc().orElse(null);
-        var date = busyTime.getBusyDate();
-        int slot = busyTime.getBusySlot();
+        requireConfiguredBusyDate(busyTime.getBusyDate(), timeframe);
+        requireConfiguredBusySlot(busyTime.getBusySlot(), timeframe);
+    }
+
+    static void requireConfiguredBusyDate(LocalDate date, ExamTimeframeConfig timeframe) {
         if (timeframe == null || timeframe.getStartDate() == null || timeframe.getEndDate() == null) {
             throw new BusinessException(409, "Khung thời gian thi chưa được cấu hình đầy đủ.");
         }
@@ -226,7 +296,10 @@ public class LecturerService {
         if (timeframe.getExcludedDates() != null && timeframe.getExcludedDates().contains(date)) {
             throw new BusinessException(409, "Ngày thi là ngày nghỉ đã cấu hình: " + date);
         }
-        if (timeframe.getSlots() == null || timeframe.getSlots().stream()
+    }
+
+    static void requireConfiguredBusySlot(int slot, ExamTimeframeConfig timeframe) {
+        if (timeframe == null || timeframe.getSlots() == null || timeframe.getSlots().stream()
                 .noneMatch(configured -> configured.getSlotNumber() == slot && configured.isEnabled())) {
             throw new BusinessException(409, "Ca thi không được bật: " + slot);
         }
@@ -314,6 +387,7 @@ public class LecturerService {
                 .busyDate(b.getBusyDate())
                 .busySlot(b.getBusySlot())
                 .reason(b.getReason())
+                .createdAt(b.getCreatedAt())
                 .build();
     }
 }

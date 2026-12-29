@@ -20,5 +20,8 @@ public class RoomValidator {
     if (dto.getCapacity() > 500) {
         throw new BusinessException("Sức chứa phòng thi vượt quá giới hạn tối đa (500 chỗ)");
     }
+    if (dto.getFloor() != null && dto.getFloor() < 1) {
+        throw new BusinessException("Số tầng phòng thi phải >= 1");
+    }
 }
 }

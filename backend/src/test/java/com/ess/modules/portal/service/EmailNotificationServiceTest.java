@@ -21,6 +21,8 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -655,6 +657,41 @@ class EmailNotificationServiceTest {
         assertDoesNotThrow(() -> service.scanAndSend24hReminders());
         Reminder24hSummaryDTO triggered = service.triggerManual24hReminderScan(null);
         assertNotNull(triggered.getLastScanAt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,1,Không yêu cầu", "2,1,Không yêu cầu", "3,1,Chưa phân công", "3,2,GV002"})
+    void mcqReminderUsesPublishedSnapshotAndActualPartner(int version, int assigned, String expectedPartner) {
+        var referenceNow = LocalDateTime.of(2026, 12, 19, 7, 0);
+        var session = buildPublishedSession(71L, 7101L, LocalDate.of(2026, 12, 20), 1);
+        session.getExamSchedule().setPolicyVersion(version);
+        session.getSubject().setExamFormat("MULTIPLE_CHOICE");
+        session.getInvigilators().forEach(i -> i.setDepartmentId(7L));
+        if (assigned == 1) session.setInvigilators(new ArrayList<>(List.of(session.getInvigilators().getFirst())));
+        session.setRegistrations(new ArrayList<>());
+        when(examSessionRepository.findAll()).thenReturn(List.of(session));
+        when(logRepository.save(any(NotificationDispatchLog.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertEquals(assigned, service.scanAndSend24hReminders(referenceNow, null));
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(mailDeliveryClient).send(eq("gv001@qnu.edu.vn"), anyString(), body.capture());
+        assertTrue(body.getValue().contains(expectedPartner));
+        if (version == 3) assertFalse(body.getValue().contains("Không yêu cầu"));
+        if (assigned == 2) {
+            var secondBody = ArgumentCaptor.forClass(String.class);
+            verify(mailDeliveryClient).send(eq("gv002@qnu.edu.vn"), anyString(), secondBody.capture());
+            assertTrue(secondBody.getValue().contains("GV001"));
+        }
+    }
+
+    @Test
+    void unsupportedPolicyDoesNotDispatchMisleadingReminders() {
+        var session = buildPublishedSession(72L, 7201L, LocalDate.of(2026, 12, 20), 1);
+        session.getExamSchedule().setPolicyVersion(99);
+        session.getSubject().setExamFormat("MULTIPLE_CHOICE");
+        when(examSessionRepository.findAll()).thenReturn(List.of(session));
+        assertEquals(0, service.scanAndSend24hReminders(LocalDateTime.of(2026, 12, 19, 7, 0), null));
+        verifyNoInteractions(mailDeliveryClient, logRepository);
     }
 
     @Test

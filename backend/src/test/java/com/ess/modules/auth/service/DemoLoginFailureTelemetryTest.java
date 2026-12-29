@@ -1,9 +1,9 @@
 package com.ess.modules.auth.service;
 
-import com.ess.common.exception.GlobalExceptionHandler;
-import com.ess.modules.auth.controller.AuthController;
 import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.UserRepository;
+import com.ess.mvc.MvcAuthController;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -11,12 +11,15 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasProperty;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -59,19 +62,20 @@ class DemoLoginFailureTelemetryTest {
     }
 
     private static MockMvc mvc(AuthService service) {
-        return MockMvcBuilders.standaloneSetup(new AuthController(service))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        return MockMvcBuilders.standaloneSetup(
+                new MvcAuthController(service, mock(UserService.class), new HttpSessionCsrfTokenRepository())).build();
     }
 
     private static void failure(MockMvc mvc, String accountName, String peer) throws Exception {
-        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(body(accountName, WRONG))
+        mvc.perform(post("/mvc/login").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("username", accountName).param("password", WRONG)
                         .with(request -> { request.setRemoteAddr(peer); return request; }))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Thông tin đăng nhập không chính xác"));
-    }
-
-    private static String body(String name, String password) {
-        return "{\"username\":\"" + name + "\",\"password\":\"" + password + "\"}";
+                .andExpect(view().name("mvc/login"))
+                .andExpect(model().attribute("error",
+                        "T\u00ean \u0111\u0103ng nh\u1eadp ho\u1eb7c m\u1eadt kh\u1ea9u kh\u00f4ng ch\u00ednh x\u00e1c."))
+                .andExpect(model().attribute("form", hasProperty("password", nullValue())))
+                .andExpect(result -> assertThat(MvcSessionAuthenticationFilter.currentAccessToken(
+                        result.getRequest().getSession(false))).isEmpty());
     }
 }

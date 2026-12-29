@@ -48,6 +48,7 @@ public class InlineEditServiceImpl implements InlineEditService {
     private final SubjectRepository subjectRepository;
     private final StudentRepository studentRepository;
     private final InvigilatorRepository invigilatorRepository;
+    private final CatalogIdentityGuard catalogIdentityGuard;
     private DataValidationScannerService dataValidationScannerService;
     private AuditLogService auditLogService;
 
@@ -55,11 +56,13 @@ public class InlineEditServiceImpl implements InlineEditService {
             RoomRepository roomRepository,
             SubjectRepository subjectRepository,
             StudentRepository studentRepository,
-            InvigilatorRepository invigilatorRepository) {
+            InvigilatorRepository invigilatorRepository,
+            CatalogIdentityGuard catalogIdentityGuard) {
         this.roomRepository = roomRepository;
         this.subjectRepository = subjectRepository;
         this.studentRepository = studentRepository;
         this.invigilatorRepository = invigilatorRepository;
+        this.catalogIdentityGuard = java.util.Objects.requireNonNull(catalogIdentityGuard);
     }
 
     @Autowired(required = false)
@@ -117,6 +120,7 @@ public class InlineEditServiceImpl implements InlineEditService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ConfirmCleanResponseDTO confirmClean() {
+        if (schedulingPolicyGate != null) schedulingPolicyGate.lockForMutation();
         DataScanReportDTO report = scanMasterData();
         if (report.getTotalErrors() > 0) {
             throw new BusinessException(
@@ -241,6 +245,7 @@ public class InlineEditServiceImpl implements InlineEditService {
                     return invalidResult("SUBJECT", id, fieldName, rawValue,
                             "Mã môn học '" + code + "' đã tồn tại");
                 }
+                catalogIdentityGuard.requireSubjectCodeChangeAllowed(id, subject.getSubjectCode(), code);
                 subject.setSubjectCode(code);
             }
             case "subjectName" -> {
@@ -278,21 +283,8 @@ public class InlineEditServiceImpl implements InlineEditService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sinh viên với ID: " + id));
 
         switch (fieldName) {
-            case "studentCode" -> {
-                String code = normalizeString(rawValue);
-                if (code.isEmpty() || code.length() > 20) {
-                    return invalidResult("STUDENT", id, fieldName, rawValue,
-                            "Mã số sinh viên không được để trống và tối đa 20 ký tự");
-                }
-                boolean duplicate = studentRepository.findByStudentCode(code)
-                        .filter(existing -> !existing.getId().equals(id))
-                        .isPresent();
-                if (duplicate) {
-                    return invalidResult("STUDENT", id, fieldName, rawValue,
-                            "Mã số sinh viên '" + code + "' bị trùng lặp");
-                }
-                student.setStudentCode(code);
-            }
+            case "studentCode" -> throw new BusinessException(409,
+                    "Không được đổi mã sinh viên đã lưu qua sửa trực tiếp; mã liên kết với tài khoản và đăng ký thi.");
             case "fullName" -> {
                 String name = normalizeString(rawValue);
                 if (name.isEmpty()) {
@@ -321,21 +313,8 @@ public class InlineEditServiceImpl implements InlineEditService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giảng viên với ID: " + id));
 
         switch (fieldName) {
-            case "teacherCode" -> {
-                String code = normalizeString(rawValue);
-                if (code.isEmpty() || code.length() > 50) {
-                    return invalidResult("INVIGILATOR", id, fieldName, rawValue,
-                            "Mã giảng viên không được để trống và tối đa 50 ký tự");
-                }
-                boolean duplicate = invigilatorRepository.findByTeacherCode(code)
-                        .filter(existing -> !existing.getId().equals(id))
-                        .isPresent();
-                if (duplicate) {
-                    return invalidResult("INVIGILATOR", id, fieldName, rawValue,
-                            "Mã giảng viên '" + code + "' bị trùng lặp");
-                }
-                invigilator.setTeacherCode(code);
-            }
+            case "teacherCode" -> throw new BusinessException(409,
+                    "Không được đổi mã giảng viên đã lưu qua sửa trực tiếp; mã liên kết với tài khoản và phân công coi thi.");
             case "fullName" -> {
                 String name = normalizeString(rawValue);
                 if (name.isEmpty()) {

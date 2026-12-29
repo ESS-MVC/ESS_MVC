@@ -1865,30 +1865,30 @@ class Sprint3BusinessOracleTest {
             var officer = createOr4538TestUser("officer", "EXAM_OFFICER", suffix, password);
             syntheticUserIds.add(officer.getId());
 
-            String adminToken = loginOr4538ThroughSecurityChain(mvc, admin.getUsername(), password);
-            String officerToken = loginOr4538ThroughSecurityChain(mvc, officer.getUsername(), password);
+            var adminSession = loginOr4538ThroughSecurityChain(mvc, admin.getUsername(), password);
+            var officerSession = loginOr4538ThroughSecurityChain(mvc, officer.getUsername(), password);
             assertEquals(2, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM auth_sessions WHERE user_id IN (?, ?)", Integer.class,
                     admin.getId(), officer.getId()));
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/mvc/schedules")
-                    .session(mvcSession(officerToken)))
+                    .session(officerSession))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
 
             systemAdminService.setMaintenanceMode(true);
             try {
                 mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/mvc/schedules")
-                        .session(mvcSession(officerToken)))
+                        .session(officerSession))
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status()
                                 .isServiceUnavailable());
 
                 mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/mvc/schedules")
-                        .session(mvcSession(adminToken)))
+                        .session(adminSession))
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
             } finally {
                 systemAdminService.setMaintenanceMode(false);
             }
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/mvc/schedules")
-                    .session(mvcSession(officerToken)))
+                    .session(officerSession))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
         } finally {
             userRepository.deleteAllById(syntheticUserIds);
@@ -1907,25 +1907,20 @@ class Sprint3BusinessOracleTest {
                 .email(username + "@example.test").role(role).build());
     }
 
-    private org.springframework.mock.web.MockHttpSession mvcSession(String access) {
-        var session = new org.springframework.mock.web.MockHttpSession(webApplicationContext.getServletContext());
-        session.setAttribute("com.ess.mvc.MvcSessionAuthenticationFilter.tokens",
-                com.ess.modules.auth.dto.TokenDTO.builder().accessToken(access).build());
-        return session;
-    }
-
-    private String loginOr4538ThroughSecurityChain(
+    private org.springframework.mock.web.MockHttpSession loginOr4538ThroughSecurityChain(
             org.springframework.test.web.servlet.MockMvc mvc, String username, String password) throws Exception {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        var result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/auth/login")
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsBytes(java.util.Map.of("username", username, "password", password))))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+        var result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/mvc/login")
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
+                .param("username", username).param("password", password))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is3xxRedirection())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl("/mvc/dashboard"))
                 .andReturn();
-        String token = mapper.readTree(result.getResponse().getContentAsByteArray())
-                .path("data").path("accessToken").asText();
+        var session = (org.springframework.mock.web.MockHttpSession) result.getRequest().getSession(false);
+        assertNotNull(session);
+        var token = com.ess.mvc.MvcSessionAuthenticationFilter.currentAccessToken(session).orElseThrow();
         assertFalse(token.isBlank());
-        return token;
+        return session;
     }
 
     @Test

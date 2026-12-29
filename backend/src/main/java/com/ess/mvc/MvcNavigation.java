@@ -27,7 +27,7 @@ public class MvcNavigation {
             groups.add(group("Tổ chức thi", link("/course-sections", "Lớp học phần"), link("/constraints", "Ràng buộc và khung thi"),
                 link("/time-blocks", "Khóa thời gian"), link("/schedules", "Lịch thi"), link("/withdrawals", "Điều động giám thị")));
             groups.add(group("Báo cáo và quản trị", link("/reports", "Báo cáo"), link("/student/lookup", "Tra cứu sinh viên"),
-                link("/users", "Tài khoản"), link("/audit-logs", "Nhật ký")));
+                link("/users", "Tài khoản"), link("/audit-logs", "Nhật ký"), link("/notifications", "Thông báo kỳ thi")));
         }
         if (officer) groups.add(group("Đề xuất", link("/co-invigilation/review", "Duyệt đồng coi thi")));
         if (admin) groups.add(group("Quản trị hệ thống", link("/admin/backups", "Sao lưu và khôi phục")));

@@ -398,6 +398,40 @@ class HardConstraintValidatorTest {
                 .noneMatch(c -> "HC04_INVIGILATOR_COUNT".equals(c.getConflictType())));
     }
 
+    @Test
+    void dragProjectionKeepsSavedMcqStaffingAndActualDuration() {
+        LocalDate date = LocalDate.of(2027, 1, 4);
+        var subject = Subject.builder().id(80L).subjectCode("MCQ90")
+                .examFormat("MULTIPLE_CHOICE").isGeneral(true).defaultDuration(90).build();
+        var first = Invigilator.builder().id(201L).departmentId(9L).isActive(true).build();
+        var second = Invigilator.builder().id(202L).departmentId(9L).isActive(true).build();
+        for (int version : new int[]{1, 2, 3}) {
+            var schedule = com.ess.modules.schedule.entity.ExamSchedule.builder().id(7L).policyVersion(version).build();
+            var row = ExamSession.builder().id(81L).examSchedule(schedule).subject(subject)
+                    .examDate(date).timeSlot(1).room(standardRoom).durationMinutes(90)
+                    .invigilators(version == 3 ? List.of(first, second) : List.of(first)).build();
+            var valid = validator.validateMandatoryDragDrop(row, date, 2, standardRoom,
+                    List.of(), List.of(), names -> java.util.Map.of());
+            assertTrue(valid.isEmpty(), "policy version=" + version + " conflicts=" + valid);
+            assertSame(schedule, row.getExamSchedule());
+            assertEquals(1, row.getTimeSlot());
+            if (version == 3) {
+                row.setInvigilators(List.of(first));
+                assertTrue(validator.validateMandatoryDragDrop(row, date, 2, standardRoom,
+                        List.of(), List.of(), names -> java.util.Map.of()).stream()
+                        .anyMatch(c -> "HC04_INVIGILATOR_COUNT".equals(c.getConflictType())));
+                row.setInvigilators(List.of(first, first));
+                assertTrue(validator.validateMandatoryDragDrop(row, date, 2, standardRoom,
+                        List.of(), List.of(), names -> java.util.Map.of()).stream()
+                        .anyMatch(c -> "HC04_INVIGILATOR_COUNT".equals(c.getConflictType())));
+                row.setInvigilators(List.of(first, second));
+                row.setDurationMinutes(60);
+                assertTrue(validator.validateMandatoryDragDrop(row, date, 2, standardRoom,
+                        List.of(), List.of(), names -> java.util.Map.of()).stream()
+                        .anyMatch(c -> "HC09_INVALID_TIME_SLOT".equals(c.getConflictType())));
+            }
+        }
+    }
     private void applyClassification(
             StudentFlagClassifier classifier,
             StudentEnrollment enrollment,

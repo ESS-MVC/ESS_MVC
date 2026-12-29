@@ -1,5 +1,6 @@
 package com.ess.mvc.schedule;
 
+import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -17,11 +18,18 @@ public class ScheduleSnapshotPresentation {
 
     public record ScheduleScope(long scheduleId, int policyVersion, Long facultyId, String facultyDisplay,
                                 long sectionCount, long directTeacherCount) {
-        public boolean legacy() { return policyVersion < 2; }
+        public boolean legacy() { return policyVersion == 1; }
+        public boolean supported() { return ExamStaffingPolicy.isSupportedPolicyVersion(policyVersion); }
+        public boolean campus() { return supported() && !legacy(); }
+        public String staffingLabel() {
+            return supported() ? ExamStaffingPolicy.mcqProctorsForPolicyVersion(policyVersion) + " giám thị trắc nghiệm/phòng"
+                    : "V" + policyVersion + " · Chính sách chưa được hỗ trợ";
+        }
         public String label() {
+            if (!supported()) return "V" + policyVersion + " · Chính sách chưa được hỗ trợ";
             if (legacy()) return "V1 · Chưa lưu phạm vi khoa";
-            if (facultyId == null) return "V2 · Toàn trường";
-            return "V2 · " + identity(facultyId, facultyDisplay);
+            if (facultyId == null) return "V" + policyVersion + " · Toàn trường";
+            return "V" + policyVersion + " · " + identity(facultyId, facultyDisplay);
         }
     }
 

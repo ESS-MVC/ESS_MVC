@@ -5,6 +5,7 @@ import com.ess.common.exception.ResourceNotFoundException;
 import com.ess.modules.constraint.repository.ExamTimeframeConfigRepository;
 import com.ess.modules.constraint.service.ConstraintConfigService;
 import com.ess.modules.constraint.service.ExamScoringCalendar;
+import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.schedule.dto.ScheduleComparisonDTO;
@@ -241,13 +242,25 @@ public class ScheduleComparisonServiceImpl implements ScheduleComparisonService,
                             + ". Vui lòng trả về nháp hoặc mở khóa phương án đó trước.");
         }
 
+        // Use the same locked projection and iteration order as the original archival loop.
+        // Check all affected policies before the first lifecycle/archive write.
+        List<Long> idsToArchive = currentTermIds.stream()
+                .filter(id -> !scheduleId.equals(id) && "DRAFT".equalsIgnoreCase(snapshots.get(id).getStatus())
+                        && !isLocked(snapshots.get(id))).toList();
         if (sectionMutation != null) {
             ExamSchedule selectedSchedule = examScheduleRepository.findById(scheduleId)
                     .orElseThrow(() -> new BusinessException(409,"Phương án đã thay đổi."));
+            // Unknown versions must not become official or archive alternatives.
+            ExamStaffingPolicy.mcqProctorsForSchedule(selectedSchedule);
             if (!"PUBLISHED".equalsIgnoreCase(selected.getStatus())
                     && selectedSchedule.getPolicyVersion() < 2) {
                 throw new BusinessException(HttpStatus.CONFLICT.value(),
                         "Phương án lịch cũ cần sinh lại theo chính sách Campus trước khi chọn.");
+            }
+            for (Long id : idsToArchive) {
+                ExamSchedule sibling = examScheduleRepository.findById(id)
+                        .orElseThrow(() -> new BusinessException(409,"Phương án đã thay đổi."));
+                ExamStaffingPolicy.mcqProctorsForSchedule(sibling);
             }
             if (com.ess.modules.solver.optimizer.SectionScheduleGuard.isSectionPolicy(selectedSchedule)) {
                 if (!sectionMutation.enabled()) throw new BusinessException(409,"Chưa kích hoạt guard chọn V2.");
@@ -255,16 +268,13 @@ public class ScheduleComparisonServiceImpl implements ScheduleComparisonService,
             }
         }
         List<Long> archivedIds = new ArrayList<>();
-        for (Long id : currentTermIds) {
-            if (!scheduleId.equals(id) && "DRAFT".equalsIgnoreCase(snapshots.get(id).getStatus())
-                    && !isLocked(snapshots.get(id))) {
-                if (coProposalLifecycle != null) coProposalLifecycle.beforeCloseLockedDraft(id, "ARCHIVED");
-                if (examScheduleRepository.archiveByOfficialSelection(id) != 1) {
-                    throw new BusinessException(HttpStatus.CONFLICT.value(),
-                            "Trạng thái phương án đã thay đổi. Vui lòng tải lại trước khi chọn.");
-                }
-                archivedIds.add(id);
+        for (Long id : idsToArchive) {
+            if (coProposalLifecycle != null) coProposalLifecycle.beforeCloseLockedDraft(id, "ARCHIVED");
+            if (examScheduleRepository.archiveByOfficialSelection(id) != 1) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(),
+                        "Trạng thái phương án đã thay đổi. Vui lòng tải lại trước khi chọn.");
             }
+            archivedIds.add(id);
         }
         if (!archivedIds.isEmpty()) {
             Map<String, Object> afterState = new LinkedHashMap<>();
@@ -343,6 +353,9 @@ public class ScheduleComparisonServiceImpl implements ScheduleComparisonService,
                 .averageRoomUtilization(round1(avgUtilization))
                 .totalExamDays(examDays)
                 .totalSessions(sessions.size())
+                .policyVersion(schedule.getPolicyVersion())
+                .mcqProctors(ExamStaffingPolicy.isSupportedPolicyVersion(schedule.getPolicyVersion())
+                        ? ExamStaffingPolicy.mcqProctorsForSchedule(schedule) : null)
                 .unavailableDisplayMetrics(unavailableDisplayMetrics(schedule, sessions, examDays))
                 .build();
     }

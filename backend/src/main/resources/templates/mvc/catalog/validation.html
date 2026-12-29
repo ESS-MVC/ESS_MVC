@@ -4,6 +4,41 @@
 <title>Kiểm tra dữ liệu | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/catalog.css}"></head>
 <body><header th:replace="~{mvc/fragments :: header}"></header><main class="container catalog">
 <nav th:replace="~{mvc/catalog/fragments :: nav}"></nav>
+<nav class="catalog-actions" aria-label="Công cụ kiểm tra dữ liệu">
+<a th:href="@{/mvc/catalog/validation}">Báo cáo toàn vẹn</a>
+<a th:href="@{/mvc/catalog/validation/repair}">Quét và sửa dữ liệu đã lưu</a></nav>
+<div th:replace="~{mvc/catalog/fragments :: messages}"></div>
+<section th:if="${repairMode}">
+<h1>Quét và sửa dữ liệu đầu vào đã lưu</h1>
+<p class="muted">Quét dữ liệu trong hệ thống, không phải xem trước tệp Excel. Việc xác nhận dữ liệu sạch không bảo đảm tồn tại lịch thi khả thi.</p>
+<p th:class="${repairReport.totalErrors == 0 ? 'notice' : 'alert'}" th:text="|${repairReport.totalErrors} lỗi dữ liệu đã lưu|" role="status"></p>
+<div class="card">
+<p th:text="|Phòng: ${repairReport.roomErrors}; sinh viên: ${repairReport.studentErrors}; môn học: ${repairReport.subjectErrors}; giảng viên: ${repairReport.invigilatorErrors}|"></p>
+<p><a th:href="@{/mvc/catalog/validation/repair}">Quét lại dữ liệu</a></p>
+<form th:if="${canEdit and repairReport.canConfirmClean}" method="post" th:action="@{/mvc/catalog/validation/confirm-clean}">
+<button type="submit" class="primary">Xác nhận dữ liệu sạch</button>
+</form>
+<p th:if="${canEdit and !repairReport.canConfirmClean}">Cần xử lý các lỗi đang được báo trước khi xác nhận.</p>
+</div>
+<div class="card catalog-table" th:unless="${#lists.isEmpty(repairReport.issues)}">
+<table><thead><tr><th>Bản ghi</th><th>Trường</th><th>Giá trị hiện tại</th><th>Lý do</th><th th:if="${canEdit}">Sửa</th></tr></thead>
+<tbody><tr th:each="issue : ${repairReport.issues}">
+<td th:text="|${issue.entityType} – ${issue.recordCode} (#${issue.entityId})|"></td><td th:text="${issue.fieldName}"></td>
+<td th:text="${issue.currentValue}"></td><td class="alert" th:text="${issue.reason}"></td>
+<td th:if="${canEdit}">
+<form th:if="${repairFields.containsKey(issue.entityType) and repairFields[issue.entityType].contains(issue.fieldName)}"
+      method="post" th:action="@{/mvc/catalog/validation/inline-edit}" class="catalog-form">
+ <input type="hidden" name="entityType" th:value="${issue.entityType}">
+ <input type="hidden" name="entityId" th:value="${issue.entityId}">
+ <input type="hidden" name="fieldName" th:value="${issue.fieldName}">
+ <label>Giá trị mới <input name="newValue" th:value="${issue.currentValue}" required maxlength="255"></label>
+ <button type="submit" class="secondary">Cập nhật</button>
+</form>
+<a th:if="${issue.entityType == 'SUBJECT' and issue.fieldName == 'expectedStudents'}" th:href="@{/mvc/catalog/subjects/{id}/edit(id=${issue.entityId})}">Sửa sĩ số trong danh mục môn học</a>
+<span th:if="${issue.fieldName == 'roomCode' or issue.fieldName == 'subjectCode' or issue.fieldName == 'studentCode' or issue.fieldName == 'teacherCode'}">Không đổi mã định danh tại đây để tránh mất liên kết dữ liệu hoặc lịch sử.</span>
+</td></tr></tbody></table></div>
+</section>
+<th:block th:unless="${repairMode}">
 <h1>Kiểm tra cấu trúc và toàn vẹn dữ liệu đầu vào</h1>
 <p th:class="${report.valid ? 'notice' : 'alert'}" th:text="${scanMessage}" role="status"></p>
 <p class="muted">Kết quả này chỉ kiểm tra dữ liệu hiện có, không bảo đảm tồn tại lịch thi đáp ứng tất cả Hard Constraints. Kiểm tra khả năng sinh lịch riêng theo kỳ thi và phạm vi đã chọn.</p>
@@ -20,4 +55,4 @@
 <table><thead><tr><th>Dòng kiểm tra</th><th>Nhóm</th><th>Trường</th><th>Lý do</th></tr></thead>
 <tbody><tr th:each="err:${report.errors}"><td th:text="${err.row}"></td><td th:text="${err.entity}"></td><td th:text="${err.field}"></td>
 <td th:text="${err.reason}"></td></tr></tbody></table></div>
-</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>
+</th:block></main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

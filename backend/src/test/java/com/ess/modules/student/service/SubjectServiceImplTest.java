@@ -1,6 +1,7 @@
 package com.ess.modules.student.service;
 
 import com.ess.modules.room.repository.RoomRepository;
+import com.ess.modules.room.service.CatalogIdentityGuard;
 import com.ess.modules.student.dto.SubjectResourceWarningDTO;
 import com.ess.common.dto.ExcelImportResultDTO;
 import com.ess.common.exception.BusinessException;
@@ -58,9 +59,54 @@ class SubjectServiceImplTest {
     private RoomRepository roomRepository;
     @Mock
     private StudentRegistrationRepository registrationRepository;
+    @Mock
+    private CatalogIdentityGuard catalogIdentityGuard;
 
     @InjectMocks
     private SubjectServiceImpl subjectService;
+
+    @Test
+    void identityGuardRejectsReferencedRenameBeforeAnySubjectChanges() {
+        var subject=Subject.builder().id(71L).subjectCode("OLD").subjectName("Old name").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(90).build();
+        var dto=SubjectDTO.builder().subjectCode("NEW").subjectName("New name").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(90).expectedStudents(30).build();
+        when(subjectRepository.findByIdForUpdate(71L)).thenReturn(Optional.of(subject));
+        org.mockito.Mockito.doThrow(new BusinessException(409,"referenced"))
+                .when(catalogIdentityGuard).requireSubjectCodeChangeAllowed(71L,"OLD","NEW");
+        assertThatThrownBy(() -> subjectService.updateSubject(71L,dto))
+                .isInstanceOf(BusinessException.class).extracting(ex -> ((BusinessException) ex).getCode()).isEqualTo(409);
+        assertThat(subject.getSubjectCode()).isEqualTo("OLD");
+        assertThat(subject.getSubjectName()).isEqualTo("Old name");
+        verify(subjectRepository,never()).save(any());
+    }
+
+    @Test
+    void unreferencedRenameAndDeleteStillReachExistingRepositoryOperations() {
+        var subject=Subject.builder().id(71L).subjectCode("OLD").subjectName("Old name").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(90).build();
+        var dto=SubjectDTO.builder().subjectCode("NEW").subjectName("New name").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(90).expectedStudents(30).build();
+        when(subjectRepository.findByIdForUpdate(71L)).thenReturn(Optional.of(subject));
+        when(subjectRepository.save(any(Subject.class))).thenAnswer(inv -> inv.getArgument(0));
+        assertThat(subjectService.updateSubject(71L,dto).getSubjectCode()).isEqualTo("NEW");
+        verify(catalogIdentityGuard).requireSubjectCodeChangeAllowed(71L,"OLD","NEW");
+        when(subjectRepository.findById(71L)).thenReturn(Optional.of(subject));
+        subjectService.deleteSubject(71L);
+        verify(catalogIdentityGuard).requireSubjectDeleteAllowed(71L,"NEW");
+        verify(subjectRepository).delete(subject);
+    }
+
+    @Test
+    void referencedDeleteReturnsConflictWithoutDeletion() {
+        var subject=Subject.builder().id(71L).subjectCode("OLD").subjectName("Môn").build();
+        when(subjectRepository.findById(71L)).thenReturn(Optional.of(subject));
+        org.mockito.Mockito.doThrow(new BusinessException(409,"referenced"))
+                .when(catalogIdentityGuard).requireSubjectDeleteAllowed(71L,"OLD");
+        assertThatThrownBy(() -> subjectService.deleteSubject(71L))
+                .isInstanceOf(BusinessException.class).extracting(ex -> ((BusinessException) ex).getCode()).isEqualTo(409);
+        verify(subjectRepository,never()).delete(any());
+    }
 
     private MockMultipartFile buildExcel(List<String> headers, List<List<String>> rows) throws IOException {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

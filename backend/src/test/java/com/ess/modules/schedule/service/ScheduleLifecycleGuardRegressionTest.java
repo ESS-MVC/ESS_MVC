@@ -74,4 +74,44 @@ class ScheduleLifecycleGuardRegressionTest {
         verify(requests, never()).save(any());
         verifyNoInteractions(schedules, audit, outbox);
     }
+    @Test
+    void unknownVersionCannotReturnApprovedScheduleToDraftOrSubmitForApproval() {
+        var schedule = ExamSchedule.builder().id(41L).status("APPROVED").policyVersion(4).isLocked(false)
+                .approvedBy("synthetic-admin").approvedAt(LocalDateTime.of(2027, 1, 12, 10, 0)).build();
+        when(schedules.findByIdForUpdate(41L)).thenReturn(Optional.of(schedule));
+
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> service.returnToDraft(41L, "synthetic reason", "synthetic-admin")).getCode());
+        assertEquals("APPROVED", schedule.getStatus());
+        assertEquals("synthetic-admin", schedule.getApprovedBy());
+        assertEquals(LocalDateTime.of(2027, 1, 12, 10, 0), schedule.getApprovedAt());
+        schedule.setStatus("DRAFT");
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> service.submitForApproval(41L, "synthetic-officer")).getCode());
+        assertEquals("DRAFT", schedule.getStatus());
+        assertFalse(schedule.isLocked());
+        verify(schedules, never()).save(any());
+        verifyNoInteractions(requests, audit, outbox);
+    }
+
+    @Test
+    void unknownVersionCannotStartOrApproveEmergencyUnlock() {
+        var schedule = ExamSchedule.builder().id(41L).status("PUBLISHED").policyVersion(4).isLocked(true).build();
+        var pending = ScheduleUnlockRequest.builder().id(83L).scheduleId(41L).status("PENDING").build();
+        when(schedules.findByIdForUpdate(41L)).thenReturn(Optional.of(schedule));
+        when(requests.findByIdForUpdate(83L)).thenReturn(Optional.of(pending));
+
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> service.createUnlockRequest(41L, "synthetic-officer", "synthetic reason")).getCode());
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> service.reviewUnlockRequest(83L, "APPROVE", "synthetic reason", "synthetic-admin")).getCode());
+        assertEquals("PUBLISHED", schedule.getStatus());
+        assertTrue(schedule.isLocked());
+        assertEquals("PENDING", pending.getStatus());
+        assertNull(pending.getReviewedBy());
+        assertNull(pending.getReviewedAt());
+        verify(schedules, never()).save(any());
+        verify(requests, never()).save(any());
+        verifyNoInteractions(audit, outbox);
+    }
 }

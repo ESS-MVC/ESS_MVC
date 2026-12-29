@@ -2,6 +2,7 @@ package com.ess.modules.student.service;
 
 import com.ess.common.dto.ExcelImportResultDTO;
 import com.ess.common.dto.PageResponse;
+import com.ess.modules.room.dto.WorkbookValidation;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.dto.SubjectResourceWarningDTO;
 
@@ -28,6 +29,7 @@ public interface SubjectService {
     ExcelImportResultDTO importSubjectsFromExcel(MultipartFile file);
 
     ExcelImportResultDTO importCampusSubjectsFromExcel(MultipartFile file);
+    WorkbookValidation previewSubjectsExcel(MultipartFile file);
 
     byte[] generateImportTemplate();
 

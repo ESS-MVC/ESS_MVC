@@ -3,6 +3,7 @@ package com.ess.mvc.schedule;
 import com.ess.common.exception.BusinessException;
 import com.ess.modules.constraint.service.CurrentSoftPenaltyReportService;
 import com.ess.modules.constraint.service.ExamTimeframeService;
+import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import com.ess.modules.room.service.RoomService;
 import com.ess.modules.schedule.dto.ScheduleRequestDTO;
 import com.ess.modules.schedule.dto.ScheduleMetricItemDTO;
@@ -83,7 +84,7 @@ public class ScheduleWorkbenchController {
     @InitBinder("scheduleRequest")
     void bindSchedule(WebDataBinder binder) {
         binder.setAllowedFields("academicTerm", "startDate", "endDate", "subjectIds", "availableRoomIds", "organizingFacultyId",
-                "populationSize", "maxGenerations", "solutionCount");
+                "populationSize", "maxGenerations", "solutionCount", "mcqProctors");
         binder.registerCustomEditor(LocalDate.class, new PropertyEditorSupport() {
             @Override public void setAsText(String value) {
                 try {
@@ -111,6 +112,7 @@ public class ScheduleWorkbenchController {
         var capacity = timeframe.getCurrentTimeframe();
         var configured = capacity == null ? null : capacity.getConfig();
         model.addAttribute("scheduleRequest", ScheduleRequestDTO.builder()
+                .mcqProctors(ExamStaffingPolicy.DEFAULT_MCQ_PROCTORS)
                                 .startDate(configured != null ? configured.getStartDate() : null)
                 .endDate(configured != null ? configured.getEndDate() : null).build());
         return withOptions(model);
@@ -121,7 +123,15 @@ public class ScheduleWorkbenchController {
     public String preflight(@Valid @ModelAttribute("scheduleRequest") ScheduleRequestDTO request, BindingResult errors,
                             Model model, HttpServletResponse response) {
         if (errors.hasErrors()) response.setStatus(400);
-        else model.addAttribute("warnings", bottlenecks.analyzeBottlenecks(request));
+        else {
+            try {
+                request.setMcqProctors(ExamStaffingPolicy.normalizeMcqProctors(request.getMcqProctors()));
+                model.addAttribute("warnings", bottlenecks.analyzeBottlenecks(request));
+            } catch (BusinessException ex) {
+                response.setStatus(ex.getCode());
+                model.addAttribute("error", ex.getMessage());
+            }
+        }
         return withOptions(model);
     }
 
@@ -134,6 +144,7 @@ public class ScheduleWorkbenchController {
             return withOptions(model);
         }
         try {
+            request.setMcqProctors(ExamStaffingPolicy.normalizeMcqProctors(request.getMcqProctors()));
             redirect.addAttribute("jobId", jobs.queueAutoScheduling(request));
             return "redirect:/mvc/schedules/jobs/{jobId}";
         } catch (BusinessException ex) {

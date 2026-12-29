@@ -13,6 +13,8 @@ import com.ess.common.util.StrictExcelHelper;
 import com.ess.common.util.CampusCatalogPolicy;
 import com.ess.common.util.ExamDurationPolicy;
 import com.ess.modules.room.repository.RoomRepository;
+import com.ess.modules.room.dto.WorkbookValidation;
+import com.ess.modules.room.service.CatalogIdentityGuard;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.dto.SubjectResourceWarningDTO;
 import com.ess.modules.student.entity.Subject;
@@ -93,6 +95,8 @@ public class SubjectServiceImpl implements SubjectService {
     private final SubjectRepository subjectRepository;
     private final RoomRepository roomRepository;
     private final StudentRegistrationRepository registrationRepository;
+    @lombok.NonNull
+    private final CatalogIdentityGuard catalogIdentityGuard;
 
     @Override
     @Transactional(readOnly = true)
@@ -202,6 +206,7 @@ public class SubjectServiceImpl implements SubjectService {
                 && !ExamDurationPolicy.validChange(entity.getDefaultDuration(), proposedDuration)) {
             throw new BusinessException(ExamDurationPolicy.ERROR);
         }
+        catalogIdentityGuard.requireSubjectCodeChangeAllowed(id, entity.getSubjectCode(), code);
         entity.setSubjectCode(code);
         entity.setSubjectName(dto.getSubjectName().trim());
         entity.setFaculty(dto.getFaculty().trim());
@@ -224,6 +229,7 @@ public class SubjectServiceImpl implements SubjectService {
         lockSchedulingPolicy();
         Subject entity = subjectRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy môn học với ID: " + id));
+        catalogIdentityGuard.requireSubjectDeleteAllowed(id, entity.getSubjectCode());
         subjectRepository.delete(entity);
     }
 
@@ -282,6 +288,38 @@ public class SubjectServiceImpl implements SubjectService {
 
     private ExcelImportResultDTO importSubjectsFromExcelStrict(MultipartFile file) {
         lockSchedulingPolicy();
+        SubjectWorkbookPlan plan = parseSubjectsExcel(file);
+        WorkbookValidation validation = plan.validation();
+        if (!validation.issues().isEmpty()) {
+            triggerRollbackIfActive();
+            return ExcelImportResultDTO.builder().totalRows(validation.totalRows()).importedRows(0)
+                    .failedRows(validation.failedRows()).errors(validation.errors()).build();
+        }
+        List<Subject> saved = subjectRepository.saveAll(plan.rows().stream().map(SubjectWorkbookRow::entity).toList());
+        log.info("Đã import thành công {} môn học từ Excel", saved.size());
+        return ExcelImportResultDTO.builder().totalRows(validation.totalRows()).importedRows(saved.size())
+                .failedRows(0).errors(List.of()).build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkbookValidation previewSubjectsExcel(MultipartFile file) {
+        return parseSubjectsExcel(file).validation();
+    }
+
+    private record SubjectWorkbookRow(String code, String name, String faculty, String examFormat,
+            String specialRoom, int duration, int expected, boolean general, Long department) {
+        Subject entity() {
+            return Subject.builder().subjectCode(code).subjectName(name).faculty(faculty).examFormat(examFormat)
+                    .specialRoomRequirement(specialRoom).defaultDuration(duration).expectedStudents(expected)
+                    .isGeneral(general).responsibleDepartmentId(department).build();
+        }
+    }
+    private record SubjectWorkbookPlan(List<SubjectWorkbookRow> rows, WorkbookValidation validation) {
+        SubjectWorkbookPlan { rows = List.copyOf(rows); }
+    }
+
+    private SubjectWorkbookPlan parseSubjectsExcel(MultipartFile file) {
         StrictExcelHelper.validateExcelFile(file);
 
         Set<String> dbCodes = new HashSet<>();
@@ -291,8 +329,9 @@ public class SubjectServiceImpl implements SubjectService {
             }
         }
 
-        List<Subject> toSave = new ArrayList<>();
+        List<SubjectWorkbookRow> toSave = new ArrayList<>();
         List<ErrorDetail> errors = new ArrayList<>();
+        Map<String,Integer> columns = new java.util.LinkedHashMap<>();
         Set<String> fileCodes = new HashSet<>();
         int totalRows = 0;
 
@@ -307,6 +346,11 @@ public class SubjectServiceImpl implements SubjectService {
                     .anyMatch(c -> COL_RESPONSIBLE_DEPARTMENT.equalsIgnoreCase(StrictExcelHelper.getCellString(header, c)));
             Map<String, Integer> headerMap = StrictExcelHelper.validateStrictHeaders(header,
                     subjectExcelHeaders(includeDepartment));
+            columns.put("subjectCode",headerMap.get(COL_CODE)); columns.put("subjectName",headerMap.get(COL_NAME));
+            columns.put("faculty",headerMap.get(COL_FACULTY)); columns.put("examFormat",headerMap.get(COL_EXAM_FORMAT));
+            columns.put("specialRoomRequirement",headerMap.get(COL_SPECIAL_ROOM)); columns.put("defaultDuration",headerMap.get(COL_DURATION));
+            columns.put("expectedStudents",headerMap.get(COL_EXPECTED_STUDENTS)); columns.put("isGeneral",headerMap.get(COL_IS_GENERAL));
+            if (includeDepartment) columns.put("responsibleDepartmentId",headerMap.get(COL_RESPONSIBLE_DEPARTMENT));
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
@@ -399,17 +443,8 @@ public class SubjectServiceImpl implements SubjectService {
                 }
 
                 if (errors.size() == errorsBefore) {
-                    toSave.add(Subject.builder()
-                            .subjectCode(normalizedCode)
-                            .subjectName(rawName)
-                            .faculty(rawFaculty)
-                            .examFormat(examFormat)
-                            .specialRoomRequirement(specialRoom)
-                            .defaultDuration(duration)
-                            .expectedStudents(expected)
-                            .isGeneral(isGeneral)
-                            .responsibleDepartmentId(department)
-                            .build());
+                    toSave.add(new SubjectWorkbookRow(normalizedCode,rawName,rawFaculty,examFormat,
+                            specialRoom,duration,expected,isGeneral,department));
                 }
             }
         } catch (BusinessException e) {
@@ -422,26 +457,7 @@ public class SubjectServiceImpl implements SubjectService {
             throw new BusinessException("File Excel không chứa dòng dữ liệu nào");
         }
 
-        if (!errors.isEmpty()) {
-            triggerRollbackIfActive();
-            long failedRows = errors.stream().map(ErrorDetail::getRow).distinct().count();
-            return ExcelImportResultDTO.builder()
-                    .totalRows(totalRows)
-                    .importedRows(0)
-                    .failedRows((int) failedRows)
-                    .errors(errors)
-                    .build();
-        }
-
-        List<Subject> saved = subjectRepository.saveAll(toSave);
-        log.info("Đã import thành công {} môn học từ Excel", saved.size());
-
-        return ExcelImportResultDTO.builder()
-                .totalRows(totalRows)
-                .importedRows(saved.size())
-                .failedRows(0)
-                .errors(List.of())
-                .build();
+        return new SubjectWorkbookPlan(toSave,WorkbookValidation.from(totalRows,columns,errors));
     }
 
     @Override

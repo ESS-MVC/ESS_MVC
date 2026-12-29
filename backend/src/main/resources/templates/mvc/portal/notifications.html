@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Thông báo kỳ thi | ESS MVC</title>
+    <link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/portal.css}">
+</head>
+<body><header th:replace="~{mvc/fragments :: header}"></header>
+<main class="container portal">
+    <section class="hero"><p class="eyebrow">KHẢO THÍ</p><h1>Thông báo kỳ thi</h1></section>
+    <p class="notice" role="status" th:if="${success != null}" th:text="${success}"></p>
+    <p class="alert" role="alert" th:if="${error != null}" th:text="${error}"></p>
+    <section class="card">
+        <h2>Email công bố lịch thi</h2>
+        <dl class="facts">
+            <div><dt>Đã gửi</dt><dd th:text="${queue.sentCount}"></dd></div>
+            <div><dt>Đang chờ</dt><dd th:text="${queue.pendingCount}"></dd></div>
+            <div><dt>Thất bại</dt><dd th:text="${queue.failedCount}"></dd></div>
+        </dl>
+        <form id="notification-retry-form" method="post" th:action="@{/mvc/notifications/publish-queue/retry-failed}">
+            <button type="submit" class="primary">Yêu cầu gửi lại email thất bại</button>
+        </form>
+        <p>Các email được đưa vào hàng đợi để xử lý. Hãy tải lại trang để xem trạng thái mới nhất.</p>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Người nhận</th><th scope="col">Tiêu đề</th><th scope="col">Trạng thái</th><th scope="col">Số lần thử lại</th><th scope="col">Cập nhật</th></tr></thead>
+        <tbody><tr th:each="row : ${queue.recentLogs}">
+            <td th:text="${row.recipientEmail}"></td><td th:text="${row.subject}"></td><td th:text="${row.status}"></td>
+            <td th:text="${row.retryCount}"></td><td th:text="${row.updatedAt ?: '—'}"></td>
+        </tr><tr th:if="${queue.recentLogs == null or queue.recentLogs.isEmpty()}"><td colspan="5">Chưa có nhật ký gửi.</td></tr></tbody></table></div>
+    </section>
+    <section class="card">
+        <h2>Email nhắc thi trước 24 giờ</h2>
+        <dl class="facts">
+            <div><dt>Đã gửi hôm nay</dt><dd th:text="${reminders.sentTodayCount}"></dd></div>
+            <div><dt>Lần quét gần nhất</dt><dd th:text="${reminders.lastScanAt ?: '—'}"></dd></div>
+        </dl>
+        <form id="notification-trigger-form" method="post" th:action="@{/mvc/notifications/reminders-24h/trigger}">
+            <label for="notification-schedule-id">Mã lịch thi (bỏ trống để quét tất cả lịch đủ điều kiện)</label>
+            <input id="notification-schedule-id" name="scheduleId" type="number" min="1" step="1">
+            <button type="submit" class="primary">Quét nhắc lịch thi</button>
+        </form>
+        <div class="table-scroll"><table><thead><tr><th scope="col">Người nhận</th><th scope="col">Ca thi</th><th scope="col">Thời điểm gửi</th><th scope="col">Trạng thái</th></tr></thead>
+        <tbody><tr th:each="row : ${reminders.history}">
+            <td th:text="${row.recipientEmail}"></td><td th:text="${row.examLabel}"></td>
+            <td th:text="${row.sentAt ?: '—'}"></td><td th:text="${row.status}"></td>
+        </tr><tr th:if="${reminders.history == null or reminders.history.isEmpty()}"><td colspan="4">Chưa có lịch sử nhắc thi.</td></tr></tbody></table></div>
+    </section>
+</main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

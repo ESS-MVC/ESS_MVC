@@ -1,7 +1,6 @@
 package com.ess.modules.admin.service;
 
 import com.ess.common.dto.PageResponse;
-import com.ess.modules.admin.controller.AuditLogController;
 import com.ess.modules.admin.dto.AuditDiffPayload;
 import com.ess.modules.admin.dto.AuditFilterDTO;
 import com.ess.modules.admin.dto.AuditLogDTO;
@@ -9,6 +8,7 @@ import com.ess.modules.admin.entity.AuditLog;
 import com.ess.modules.admin.repository.AuditLogRepository;
 import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.UserRepository;
+import com.ess.mvc.admin.MvcAuditLogController;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.PreRemove;
@@ -394,8 +394,8 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void auditLogController_ExposesNoPutPatchDeleteOrPostEndpoints() {
-        List<String> mutatingMethods = Arrays.stream(AuditLogController.class.getDeclaredMethods())
+    void mvcAuditLogController_ExposesNoPutPatchDeleteOrPostEndpoints() {
+        List<String> mutatingMethods = Arrays.stream(MvcAuditLogController.class.getDeclaredMethods())
                 .filter(m -> m.isAnnotationPresent(PutMapping.class)
                         || m.isAnnotationPresent(PatchMapping.class)
                         || m.isAnnotationPresent(DeleteMapping.class)
@@ -404,6 +404,6 @@ class AuditLogServiceTest {
                 .toList();
 
         assertTrue(mutatingMethods.isEmpty(),
-                "AuditLogController MUST remain strictly read-only: found " + mutatingMethods);
+                "MvcAuditLogController MUST remain strictly read-only: found " + mutatingMethods);
     }
 }

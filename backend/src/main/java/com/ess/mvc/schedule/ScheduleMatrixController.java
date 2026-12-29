@@ -151,7 +151,7 @@ public class ScheduleMatrixController {
                         r.getRoomId()), List.of()))).toList())).toList();
         var scope = snapshotPresentation == null ? null : snapshotPresentation.scheduleScopes(List.of(scheduleId)).get(scheduleId);
         model.addAttribute("scopeInfo", scope);
-        model.addAttribute("sessionScopeById", scope == null || scope.legacy() ? Map.of()
+        model.addAttribute("sessionScopeById", scope == null || !scope.campus() ? Map.of()
                 : snapshotPresentation.sessionScopes(scheduleId));
         model.addAttribute("matrix", matrix);
         model.addAttribute("dates", dates);
@@ -163,12 +163,12 @@ public class ScheduleMatrixController {
         model.addAttribute("slot", pickedSlot);
         model.addAttribute("focusSession", focus == null ? null : focus.getSessionId());
         model.addAttribute("focusRoom", focus == null ? focusRoom : focus.getRoomId());
-        model.addAttribute("staffingBySession", staffing(matrix.getSessions()));
+        model.addAttribute("staffingBySession", staffing(matrix.getSessions(), scope == null ? null : scope.policyVersion()));
         model.addAttribute("sessionIds", matrix.getSessions().stream().map(MatrixSessionDTO::getSessionId)
                 .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
         model.addAttribute("rooms", filteredRooms);
         model.addAttribute("rows", rows);
-        model.addAttribute("editable", editPolicy.isEditable(matrix.getStatus(), matrix.isLocked()));
+        model.addAttribute("editable", scope != null && scope.supported() && editPolicy.isEditable(matrix.getStatus(), matrix.isLocked()));
         model.addAttribute("admin", ScheduleWorkbenchController.hasRole(actor, "ADMIN"));
         model.addAttribute("officer", ScheduleWorkbenchController.hasRole(actor, "EXAM_OFFICER"));
         return "mvc/schedule/matrix";
@@ -184,29 +184,34 @@ public class ScheduleMatrixController {
     }
 
     // Counts are presentation only, never substitute for the validator's HC-04/06/07 checks.
-    private Map<Long, StaffingView> staffing(List<MatrixSessionDTO> sessions) {
+    private Map<Long, StaffingView> staffing(List<MatrixSessionDTO> sessions, Integer policyVersion) {
         List<Long> ids = sessions.stream().map(MatrixSessionDTO::getSubjectId).filter(Objects::nonNull).distinct().toList();
         Map<Long, Subject> byId = matrixRead.subjectsById(ids);
         Map<Long, StaffingView> result = new HashMap<>();
         for (MatrixSessionDTO session : sessions) {
             Subject subject = byId.get(session.getSubjectId());
-            result.put(session.getSessionId(), staffingView(session, subject));
+            result.put(session.getSessionId(), staffingView(session, subject, policyVersion));
         }
         return result;
     }
 
-    static StaffingView staffingView(MatrixSessionDTO session, Subject subject) {
+    static StaffingView staffingView(MatrixSessionDTO session, Subject subject, Integer policyVersion) {
         int listed = session.getInvigilators() == null ? 0 : session.getInvigilators().size();
         long assigned = session.getInvigilators() == null ? 0 : session.getInvigilators().stream()
                 .filter(Objects::nonNull).map(MatrixInvigilatorDTO::getId).filter(Objects::nonNull).distinct().count();
+        if (policyVersion == null || !ExamStaffingPolicy.isSupportedPolicyVersion(policyVersion))
+            return new StaffingView(assigned, listed, null, "Chưa xác minh định biên",
+                    policyVersion == null ? "Chưa đọc được chính sách đã lưu." : "V" + policyVersion + " · Chính sách chưa được hỗ trợ",
+                    null, "Không thể kiểm tra định biên theo chính sách chưa được hỗ trợ.");
         if (subject == null || ExamStaffingPolicy.hasUnspecifiedFormat(subject))
             return new StaffingView(assigned, listed, null, "Chưa xác định hình thức thi",
                     "Chưa đủ dữ liệu để xác minh định biên.", null, null);
         String normalized = SubjectPolicy.parseExamFormat(subject.getExamFormat());
         String format = SubjectPolicy.isPracticalOrOral(subject) && (normalized == null || "THEORY".equals(normalized)) ? "Thực hành/vấn đáp (phân loại hiện hành)"
                 : SubjectPolicy.displayExamFormat(normalized);
+        int required = ExamStaffingPolicy.requiredProctors(subject, ExamStaffingPolicy.mcqProctorsForPolicyVersion(policyVersion));
         String rule = switch (normalized == null ? "" : normalized) {
-            case "MULTIPLE_CHOICE" -> "1 giám thị";
+            case "MULTIPLE_CHOICE" -> required + " giám thị";
             case "ESSAY" -> "2 giám thị khác bộ môn";
             default -> SubjectPolicy.isPracticalOrOral(subject) ? "2 giám thị thuộc bộ môn phụ trách" : "Theo quy tắc hiện hành";
         };
@@ -227,7 +232,7 @@ public class ScheduleMatrixController {
             if (departmentEligible < assigned)
                 departmentWarning = "Bộ môn của giám thị đã bố trí không đủ hoặc chưa xác minh được theo HC-07.";
         }
-        return new StaffingView(assigned, listed, ExamStaffingPolicy.requiredProctors(subject), format, rule,
+        return new StaffingView(assigned, listed, required, format, rule,
                 departmentEligible, departmentWarning);
     }
 

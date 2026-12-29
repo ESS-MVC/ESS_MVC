@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><title>Đề xuất đồng coi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đề xuất đồng coi | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"></head>
 <body><header th:replace="~{mvc/fragments :: header}"></header><main class="container"><section class="hero"><h1>Đề xuất đồng coi thi TH/VĐ</h1><p>Giữ nguyên giảng viên trực tiếp. Chỉ với ca nháp đủ dữ liệu và chưa khóa; không sử dụng luồng rút ca.</p></section>
 <p class="notice" th:if="${outcome}" th:text="|Trạng thái: ${outcome}|"></p><p class="alert" th:if="${error}" th:text="${error}"></p>
 <section class="card" th:if="${!officer}">

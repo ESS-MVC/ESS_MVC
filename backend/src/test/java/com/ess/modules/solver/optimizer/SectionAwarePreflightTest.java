@@ -1,6 +1,8 @@
 package com.ess.modules.solver.optimizer;
 import com.ess.common.exception.BusinessException;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
+import com.ess.modules.lecturer.entity.Invigilator;
+import com.ess.modules.room.entity.Room;
 import com.ess.modules.constraint.service.Hc07DepartmentPolicy;
 import com.ess.modules.section.SectionSnapshot;
 import com.ess.modules.student.entity.Student;
@@ -51,5 +53,52 @@ class SectionAwarePreflightTest {
         assertEquals(1,alerts.size());
         assertEquals("SECTION_DATA",alerts.getFirst().getCategory());
         assertEquals("/dashboard/course-sections",alerts.getFirst().getTargetRoute());
+    }
+    @Test void mcq2PreflightCountsDistinctEligibleTeachersAndDoesNotRequireDifferentDepartments() {
+        var planning = mock(SectionAwarePlanningService.class);
+        var hard = mock(HardConstraintValidator.class);
+        var teachers = mock(InvigilatorRepository.class);
+        var rooms = mock(RoomRepository.class);
+        var request = ScheduleRequestDTO.builder().academicTerm("QA-MCQ").build();
+        var subject = Subject.builder().id(21L).subjectCode("QA-MCQ").subjectName("QA MCQ")
+                .faculty("CNTT").examFormat("MULTIPLE_CHOICE").defaultDuration(90).build();
+        var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), subject.getId(), "LHP-MCQ", 1L, 1,
+                true, Set.of(), Set.of("S1"));
+        when(planning.demand(any())).thenReturn(List.of(new SectionDemandCompiler.Demand(snapshot, subject,
+                List.of(Student.builder().studentCode("S1").build()), Set.of())));
+        when(hard.resolveHc07Requirements(List.of(subject)))
+                .thenReturn(Map.of(subject, Hc07DepartmentPolicy.NOT_APPLICABLE));
+        when(rooms.findAll()).thenReturn(List.of(Room.builder().id(31L).capacity(40)
+                .roomType("COMPUTER_ROOM").isActive(true).build()));
+        var teacher = Invigilator.builder().id(1L).facultyId(1L).departmentId(77L).isActive(true).build();
+        var wrongFaculty = Invigilator.builder().id(2L).facultyId(2L).departmentId(77L).isActive(true).build();
+        var sameDepartmentSecond = Invigilator.builder().id(3L).facultyId(1L).departmentId(77L)
+                .isActive(true).build();
+        when(teachers.findAll()).thenReturn(List.of(teacher, teacher, wrongFaculty));
+        var preflight = new SectionAwarePreflight(planning, teachers, rooms, hard);
+        assertTrue(preflight.inspect(request).isEmpty()); // Unspecified/default MCQ1.
+        request.setMcqProctors(2);
+        var errors = preflight.inspect(request);
+        assertEquals(1, errors.size());
+        assertEquals("STAFFING", errors.getFirst().getCategory());
+        assertEquals("QA-MCQ", errors.getFirst().getSubjectCode());
+        assertEquals(1, errors.getFirst().getDeficitCount());
+        when(teachers.findAll()).thenReturn(List.of(teacher, sameDepartmentSecond, wrongFaculty));
+        assertTrue(preflight.inspect(request).isEmpty());
+    }
+
+    @Test void invalidMcqModeProducesActionableStaffingPolicyErrorBeforeAnyDataReads() {
+        var planning = mock(SectionAwarePlanningService.class);
+        var hard = mock(HardConstraintValidator.class);
+        var teachers = mock(InvigilatorRepository.class);
+        var rooms = mock(RoomRepository.class);
+        var preflight = new SectionAwarePreflight(planning, teachers, rooms, hard);
+        for (int invalid : List.of(0, -1, 3)) {
+            var alerts = preflight.inspect(ScheduleRequestDTO.builder().academicTerm("QA-MCQ").mcqProctors(invalid).build());
+            assertEquals(1, alerts.size());
+            assertEquals("STAFFING_POLICY", alerts.getFirst().getCategory());
+            assertEquals("ERROR", alerts.getFirst().getSeverity());
+        }
+        verifyNoInteractions(planning, teachers, rooms, hard);
     }
 }

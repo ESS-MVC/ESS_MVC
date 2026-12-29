@@ -14,8 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Dựng hồ sơ sinh viên từ dữ liệu tài khoản, đăng ký môn và lịch thi. */
 @Service
@@ -65,17 +63,7 @@ public class StudentProfileQueryService {
                         reg.getExamSession().getExamSchedule()))
                 .count();
 
-        Set<Long> publishedRegistrationIds = regs.stream()
-                .filter(reg -> reg.getId() != null)
-                .filter(reg -> reg.getExamSession() != null)
-                .filter(reg -> !StudentExamScheduleVisibility.isHiddenFromStudent(
-                        reg.getExamSession().getExamSchedule()))
-                .map(StudentRegistration::getId)
-                .collect(Collectors.toSet());
-
-        List<StudentDTO> sanitizedRegistrations = allRegistrations.stream()
-                .map(dto -> sanitizeUnpublishedRegistration(dto, publishedRegistrationIds))
-                .toList();
+        List<StudentDTO> sanitizedRegistrations = StudentExamScheduleVisibility.studentFacingRegistrations(allRegistrations);
 
         return StudentProfileDTO.builder()
                 .mssv(code)
@@ -88,32 +76,6 @@ public class StudentProfileQueryService {
                 .totalSubjects(sanitizedRegistrations.size())
                 .scheduledSubjects(scheduledCount)
                 .registrations(sanitizedRegistrations)
-                .build();
-    }
-
-    private StudentDTO sanitizeUnpublishedRegistration(StudentDTO dto, Set<Long> publishedRegistrationIds) {
-        if (dto == null || (dto.getId() != null && publishedRegistrationIds.contains(dto.getId()))) {
-            return dto;
-        }
-        return StudentDTO.builder()
-                .id(dto.getId())
-                .mssv(dto.getMssv())
-                .fullName(dto.getFullName())
-                .middleName(dto.getMiddleName())
-                .firstName(dto.getFirstName())
-                .classGroup(dto.getClassGroup())
-                .cohort(dto.getCohort())
-                .faculty(dto.getFaculty())
-                .major(dto.getMajor())
-                .subjectCode(dto.getSubjectCode())
-                .subjectName(dto.getSubjectName())
-                .sbd(null)
-                .seatNumber(0)
-                .enrollmentType(dto.getEnrollmentType())
-                .isRetake(dto.isRetake())
-                .isAccelerated(dto.isAccelerated())
-                .isCrossEnrolled(dto.isCrossEnrolled())
-                .note(dto.getNote())
                 .build();
     }
 

@@ -27,6 +27,11 @@ public class SectionAwarePreflight {
     @Transactional(readOnly=true)
     public List<BottleneckItemDTO> inspect(ScheduleRequestDTO request) {
         var alerts=new ArrayList<BottleneckItemDTO>();
+        final int mcqProctors;
+        try { mcqProctors = ExamStaffingPolicy.normalizeMcqProctors(request.getMcqProctors()); }
+        catch (BusinessException e) {
+            return List.of(error(null,"STAFFING_POLICY",e.getMessage(),"/dashboard/schedules/generate"));
+        }
         final List<SectionDemandCompiler.Demand> demands;
         try { demands=planning.demand(request); }
         catch (BusinessException e) {
@@ -63,7 +68,7 @@ public class SectionAwarePreflight {
                             hasDirect ? "giám thị ghép cặp phù hợp" : "giảng viên trực tiếp đủ điều kiện"));
                 }
             } else {
-                int missing = ExamStaffingPolicy.requiredProctors(s) - req.availableProctors(eligible);
+                int missing = ExamStaffingPolicy.requiredProctors(s, mcqProctors) - req.availableProctors(eligible);
                 if (missing > 0)
                     alerts.add(resourceError(d, "STAFFING", "Không đủ giám thị đáp ứng điều kiện đã khai báo.",
                             "/dashboard/lecturers", missing, "giám thị đủ điều kiện"));

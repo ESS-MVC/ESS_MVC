@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.node.LongNode;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -18,7 +17,6 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.ArrayList;
@@ -62,6 +60,21 @@ public class LecturerCatalogController {
     public String createForm(Model model) {
         model.addAttribute("form", LecturerDTO.builder().isActive(true).maxDutySlots(8).build());
         return form(null, "", model);
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER')")
+    public String detail(@PathVariable Long id, Model model) {
+        LecturerDTO dto = service.getLecturerById(id);
+        String facultyLabel = faculties.getFaculties().stream()
+                .filter(f -> Objects.equals(f.getId(), dto.getFacultyId()))
+                .map(com.ess.modules.lecturer.dto.FacultyDTO::getName)
+                .findFirst().orElse(Objects.toString(dto.getFacultyId(), "—"));
+        model.addAttribute("form", dto);
+        model.addAttribute("id", id);
+        model.addAttribute("readOnly", true);
+        model.addAttribute("facultyLabel", facultyLabel);
+        return CatalogUi.VIEW + "lecturer-form";
     }
 
     @GetMapping("/{id}/edit")
@@ -111,6 +124,7 @@ public class LecturerCatalogController {
         model.addAttribute("id", id);
         model.addAttribute("departmentId", departmentId);
         model.addAttribute("faculties", faculties.getFaculties());
+        model.addAttribute("readOnly", false);
         return CatalogUi.VIEW + "lecturer-form";
     }
 
@@ -129,14 +143,6 @@ public class LecturerCatalogController {
             service.configureDutyQuota(id, quota);
             flash.addFlashAttribute("notice", "Đã cập nhật định mức coi thi.");
         } catch (BusinessException error) { CatalogUi.flashBusinessError(flash, error); }
-        return BACK;
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('EXAM_OFFICER')")
-    public String importExcel(@RequestParam("file") MultipartFile file, RedirectAttributes flash) {
-        try { CatalogUi.flashImport(flash, excel.importLecturersFromExcel(file)); }
-        catch (BusinessException error) { CatalogUi.flashBusinessError(flash, error); }
         return BACK;
     }
 

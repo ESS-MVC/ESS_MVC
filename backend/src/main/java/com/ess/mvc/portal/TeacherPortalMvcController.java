@@ -1,7 +1,7 @@
 package com.ess.mvc.portal;
 
 import com.ess.common.exception.ResourceNotFoundException;
-import com.ess.modules.lecturer.controller.TeacherPortalController;
+import com.ess.modules.lecturer.service.TeacherDutyExportPortalService;
 import com.ess.modules.lecturer.service.TeacherDutyFilter;
 import com.ess.modules.lecturer.service.TeacherDutyPortalService;
 import com.ess.modules.lecturer.service.TeacherWithdrawalPortalService;
@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,7 +30,7 @@ import java.util.Objects;
 public class TeacherPortalMvcController {
     private final TeacherDutyPortalService duty;
     private final TeacherWithdrawalPortalService requests;
-    private final TeacherPortalController exports;
+    private final TeacherDutyExportPortalService exports;
 
     @GetMapping({"", "/"})
     public String duties(Authentication actor, @ModelAttribute("filters") DutyFilters filters,
@@ -43,16 +45,25 @@ public class TeacherPortalMvcController {
     @GetMapping("/export.{format:xlsx|pdf|ics}")
     public ResponseEntity<byte[]> export(Authentication actor, @PathVariable String format,
             @ModelAttribute("filters") DutyFilters filters) {
-        ResponseEntity<byte[]> file = switch (format) {
-            case "xlsx" -> exports.exportMyDutiesExcel(actor, filters.range, filters.date, filters.academicTerm,
-                    filters.examScheduleId, filters.timeSlot, filters.subjectCode, filters.roomCode, filters.faculty);
-            case "pdf" -> exports.exportMyDutiesPdf(actor, filters.range, filters.date, filters.academicTerm,
-                    filters.examScheduleId, filters.timeSlot, filters.subjectCode, filters.roomCode, filters.faculty);
-            case "ics" -> exports.exportMyDutiesIcs(actor, filters.range, filters.date, filters.academicTerm,
-                    filters.examScheduleId, filters.timeSlot, filters.subjectCode, filters.roomCode, filters.faculty);
+        String code = actor.getName();
+        TeacherDutyFilter filter = filters.toFilter();
+        byte[] bytes = switch (format) {
+            case "xlsx" -> exports.exportMyDutiesExcel(code, filter);
+            case "pdf" -> exports.exportMyDutiesPdf(code, filter);
+            case "ics" -> exports.exportMyDutiesIcs(code, filter);
             default -> throw new ResourceNotFoundException("Định dạng xuất lịch coi thi không tồn tại.");
         };
-        return PortalResponses.privateFile(file);
+        String contentType = switch (format) {
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "pdf" -> MediaType.APPLICATION_PDF_VALUE;
+            case "ics" -> "text/calendar; charset=UTF-8";
+            default -> throw new ResourceNotFoundException("Định dạng xuất lịch coi thi không tồn tại.");
+        };
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(contentType));
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("lich-coi-thi-ca-nhan-" + code + "." + format).build());
+        return PortalResponses.privateFile(ResponseEntity.ok().headers(headers).body(bytes));
     }
 
     @GetMapping("/withdrawals")

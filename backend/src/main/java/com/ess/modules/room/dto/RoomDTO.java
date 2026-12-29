@@ -30,6 +30,7 @@ public class RoomDTO {
 
     private String building;
 
+    @Min(value = 1, message = "Số tầng phòng thi phải >= 1")
     private Integer floor;
 
     private Boolean isActive;

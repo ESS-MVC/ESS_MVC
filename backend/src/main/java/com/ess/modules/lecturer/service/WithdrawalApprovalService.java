@@ -197,7 +197,7 @@ public class WithdrawalApprovalService {
             }
         }
         proposedInvigilatorIds.add(replacement.getId());
-        int requiredProctors = ExamStaffingPolicy.requiredProctors(subject);
+        int requiredProctors = ExamStaffingPolicy.requiredForSession(session);
         if (proposedInvigilatorIds.size() != requiredProctors || proposedInvigilatorIds.stream()
                 .filter(Objects::nonNull).distinct().count() != requiredProctors) {
             throw new BusinessException(HttpStatus.CONFLICT.value(),

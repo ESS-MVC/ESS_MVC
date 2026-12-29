@@ -827,7 +827,7 @@ public class EmailNotificationService implements PublicationNotificationOutbox {
                         continue;
                     }
                     String coInvigilators = sessionInvigilators.size() == 1
-                            && ExamStaffingPolicy.requiredProctors(session.getSubject()) == 1
+                            && ExamStaffingPolicy.requiredForSession(session) == 1
                             ? "Không yêu cầu" : resolveCoInvigilators(sessionInvigilators, inv);
                     String emailSubject = "[ESS] Nhắc lịch coi thi trước 24 giờ - " + subjectLabel;
                     String emailBody = String.join("\n",
@@ -857,7 +857,8 @@ public class EmailNotificationService implements PublicationNotificationOutbox {
             return false;
         }
         ExamSchedule schedule = session.getExamSchedule();
-        if (!"PUBLISHED".equalsIgnoreCase(schedule.getStatus())) {
+        if (!"PUBLISHED".equalsIgnoreCase(schedule.getStatus())
+                || !ExamStaffingPolicy.isSupportedPolicyVersion(schedule.getPolicyVersion())) {
             return false;
         }
         Map<Integer, ExamSlotConfig> slotConfigs = slotConfigCache.computeIfAbsent(

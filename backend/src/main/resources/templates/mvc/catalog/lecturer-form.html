@@ -8,7 +8,20 @@
 <h1>Thông tin giảng viên</h1>
 <div th:replace="~{mvc/catalog/fragments :: messages}"></div>
 <p><a th:href="@{/mvc/catalog/lecturers}">← Danh sách giảng viên</a></p>
-<form class="card catalog-form" method="post" th:object="${form}" th:action="${id == null} ? @{/mvc/catalog/lecturers} : @{/mvc/catalog/lecturers/{id}(id=${id})}">
+<div th:if="${readOnly}" class="card catalog-form">
+<dl class="catalog-grid">
+<dt>Mã giảng viên</dt><dd th:text="${form.teacherCode}"></dd>
+<dt>Họ tên</dt><dd th:text="${form.fullName}"></dd>
+<dt>Email QNU</dt><dd th:text="${form.email}"></dd>
+<dt>Điện thoại</dt><dd th:text="${form.phone ?: '—'}"></dd>
+<dt>Khoa</dt><dd th:text="${facultyLabel}"></dd>
+<dt>ID bộ môn</dt><dd th:text="${form.departmentIdExact ?: '—'}"></dd>
+<dt>Định mức coi thi</dt><dd th:text="${form.maxDutySlots}"></dd>
+<dt>Trạng thái</dt><dd th:text="${form.active ? 'Hoạt động' : 'Ngừng phân công'}"></dd>
+</dl>
+<a th:if="${canEdit}" th:href="@{/mvc/catalog/lecturers/{id}/edit(id=${id})}">Sửa giảng viên</a>
+</div>
+<form th:unless="${readOnly}" class="card catalog-form" method="post" th:object="${form}" th:action="${id == null} ? @{/mvc/catalog/lecturers} : @{/mvc/catalog/lecturers/{id}(id=${id})}">
 <p class="alert" role="alert" th:if="${#fields.hasErrors('*')}" th:errors="*{all}"></p>
 <div class="catalog-grid">
 <label>Mã giảng viên <input th:field="*{teacherCode}" required th:readonly="${id != null}"></label>
@@ -24,11 +37,11 @@
 <p class="muted">Bộ môn và khoa là hai thông tin khác nhau. Để trống ID bộ môn khi sửa sẽ giữ liên kết hiện tại.</p>
 <button class="primary" type="submit">Lưu giảng viên</button>
 </form>
-<form th:if="${id != null}" class="card filters" method="post" th:action="@{/mvc/catalog/lecturers/{id}/quota(id=${id})}">
+<form th:if="${!readOnly and id != null}" class="card filters" method="post" th:action="@{/mvc/catalog/lecturers/{id}/quota(id=${id})}">
 <label>Chỉ đổi định mức <input name="quota" type="number" min="1" th:value="${form.maxDutySlots}" required></label>
 <button type="submit" class="secondary">Cập nhật định mức</button>
 </form>
-<form th:if="${id != null and form.active}" class="card catalog-danger" method="post" th:action="@{/mvc/catalog/lecturers/{id}/deactivate(id=${id})}">
+<form th:if="${!readOnly and id != null and form.active}" class="card catalog-danger" method="post" th:action="@{/mvc/catalog/lecturers/{id}/deactivate(id=${id})}">
 <p>Ngừng phân công không xóa hồ sơ giảng viên.</p><button type="submit" class="secondary">Ngừng phân công</button>
 </form>
 </main><footer th:replace="~{mvc/fragments :: footer}"></footer></body></html>

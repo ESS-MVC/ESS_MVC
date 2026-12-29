@@ -1,7 +1,7 @@
 package com.ess.mvc.portal;
 
 import com.ess.common.exception.BusinessException;
-import com.ess.modules.report.controller.ReportController;
+import com.ess.modules.report.service.ReportExportService;
 import com.ess.modules.report.service.ReportService;
 import com.ess.modules.schedule.dto.MasterScheduleExportFilter;
 import com.ess.modules.schedule.service.ScheduleExportService;
@@ -25,7 +25,7 @@ import java.time.LocalDate;
 @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER')")
 public class ReportingMvcController {
     private final ReportService service;
-    private final ReportController reports;
+    private final ReportExportService reports;
     private final ScheduleExportService schedules;
 
     @GetMapping({"", "/"})
@@ -44,7 +44,10 @@ public class ReportingMvcController {
             @RequestParam(required = false) Long scheduleId, @RequestParam(required = false) String building,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
-        return PortalResponses.privateFile(reports.exportReport(format, scheduleId, building, fromDate, toDate));
+        boolean pdf = "pdf".equalsIgnoreCase(format);
+        byte[] content = pdf ? reports.exportToPdf(scheduleId, building, fromDate, toDate)
+                : reports.exportToExcel(scheduleId, building, fromDate, toDate);
+        return ScheduleDownloadResponses.download(content, "bao-cao-thong-ke-ky-thi", pdf);
     }
 
     @GetMapping("/master-export")

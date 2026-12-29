@@ -1,420 +1,486 @@
 package com.ess.modules.student.controller;
 
-
 import com.ess.common.dto.ErrorDetail;
 import com.ess.common.dto.ExcelImportResultDTO;
-import com.ess.config.JwtAuthenticationFilter;
-import com.ess.config.JwtTokenProvider;
-import com.ess.config.SecurityConfig;
+import com.ess.common.dto.PageResponse;
+import com.ess.common.exception.BusinessException;
+import com.ess.config.MaintenanceModeFilter;
+import com.ess.config.RateLimitingFilter;
+import com.ess.modules.auth.dto.TokenDTO;
+import com.ess.modules.auth.service.AuthService;
+import com.ess.modules.auth.service.AuthSessionService;
+import com.ess.modules.lecturer.service.FacultyService;
 import com.ess.modules.student.dto.SubjectDTO;
 import com.ess.modules.student.dto.SubjectResourceWarningDTO;
 import com.ess.modules.student.service.SubjectService;
+import com.ess.modules.student.service.StudentService;
+import com.ess.modules.room.service.RoomService;
+import com.ess.modules.room.dto.WorkbookValidation;
+import com.ess.mvc.catalog.WorkbookDraftStore;
+import com.ess.mvc.catalog.WorkbookImportMvcController;
+import com.ess.modules.lecturer.service.LecturerExcelImportService;
+import com.ess.modules.lecturer.service.BusyTimeExcelImportService;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import java.io.ByteArrayOutputStream;
+import java.util.Map;
+import com.ess.mvc.MvcSecurityConfig;
+import com.ess.mvc.MvcSessionAuthenticationFilter;
+import com.ess.mvc.catalog.CatalogMvcAdvice;
+import com.ess.mvc.catalog.SubjectCatalogController;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.DisplayName;
-import com.ess.modules.auth.service.AuthSessionService;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.util.List;
+import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(SubjectController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
-@AutoConfigureMockMvc
-@DisplayName("[ESS-50] SubjectController Enterprise Unit Tests")
+@SpringJUnitConfig(SubjectControllerTest.Config.class)
+@WebAppConfiguration
 class SubjectControllerTest {
+    @TestConfiguration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @EnableMethodSecurity
+    @Import({MvcSecurityConfig.class, CatalogMvcAdvice.class, SubjectCatalogController.class, WorkbookImportMvcController.class, WorkbookDraftStore.class})
+    static class Config {
+        @Bean AuthService authService() { return mock(AuthService.class); }
+        @Bean AuthSessionService sessions() { return mock(AuthSessionService.class); }
+        @Bean MaintenanceModeFilter maintenance() { return new MaintenanceModeFilter(); }
+        @Bean RateLimitingFilter rateLimiter() { return new RateLimitingFilter(); }
+        @Bean SubjectService subjects() { return mock(SubjectService.class); }
+        @Bean RoomService rooms() { return mock(RoomService.class); }
+        @Bean StudentService students() { return mock(StudentService.class); }
+        @Bean LecturerExcelImportService lecturerExcel() { return mock(LecturerExcelImportService.class); }
+        @Bean BusyTimeExcelImportService busyExcel() { return mock(BusyTimeExcelImportService.class); }
+        @Bean FacultyService faculties() { return mock(FacultyService.class); }
+    }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoBean
-    private AuthSessionService authSessions;
+    @Autowired WebApplicationContext context;
+    @Autowired AuthSessionService sessions;
+    @Autowired SubjectService subjects;
+    @Autowired FacultyService faculties;
+    MockMvc mvc;
 
-    @Autowired
-    private MockMvc mockMvc;
+    @BeforeEach
+    void setup() {
+        reset(sessions, subjects, faculties);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private MockHttpSession session(String role) {
+        String access = "test-session-" + role;
+        when(sessions.authenticateAccess(access)).thenReturn(Optional.of(
+                new AuthSessionService.ActivePrincipal("catalog-" + role, "ROLE_" + role)));
+        var session = new MockHttpSession(context.getServletContext());
+        session.setAttribute(MvcSessionAuthenticationFilter.class.getName() + ".tokens",
+                TokenDTO.builder().accessToken(access).build());
+        return session;
+    }
 
-    @MockitoBean
-    private SubjectService subjectService;
-
-    @MockitoBean
-    private JwtTokenProvider jwtTokenProvider;
+    private static final String PATH = "/mvc/catalog/subjects";
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("getAllSubjects_WhenExamOfficer_ShouldReturnHttp200")
-    void getAllSubjects_WhenExamOfficer_ShouldReturnHttp200() throws Exception {
-        SubjectDTO dto = SubjectDTO.builder()
-                .id(1L).subjectCode("IT101").subjectName("CTDL").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(100).isGeneral(false).build();
-        when(subjectService.searchSubjects(null, null)).thenReturn(List.of(dto));
+    void getAllSubjectsWhenExamOfficerShowsSubjectCode() throws Exception {
+        var dto = catalogSubject();
+        var page = page(List.of(dto), 0);
+        when(subjects.searchSubjectsPaged(null, null, 0, 20)).thenReturn(page);
 
-        mockMvc.perform(get("/subjects"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].subjectCode").value("IT101"));
+        mvc.perform(get(PATH).session(session("EXAM_OFFICER")))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/subjects"))
+                .andExpect(model().attribute("rows", page)).andExpect(model().attribute("canEdit", true));
+        assertThat(page.getItems()).extracting(SubjectDTO::getSubjectCode).containsExactly("IT101");
+        verify(subjects).searchSubjectsPaged(null, null, 0, 20);
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("createSubject_WhenValidPayload_ShouldReturnHttp201")
-    void createSubject_WhenValidPayload_ShouldReturnHttp201() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT202").subjectName("Hệ điều hành").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-        when(subjectService.createSubject(any(SubjectDTO.class))).thenReturn(request);
-
-        mockMvc.perform(post("/subjects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.subjectCode").value("IT202"));
+    void validCreatePostsExactFormAndRedirectsToCatalog() throws Exception {
+        mvc.perform(form(PATH, "IT202", "Hệ điều hành").session(session("EXAM_OFFICER")).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl(PATH))
+                .andExpect(flash().attributeExists("notice"));
+        verify(subjects).createSubject(argThat(dto -> "IT202".equals(dto.getSubjectCode())
+                && "Hệ điều hành".equals(dto.getSubjectName()) && "CNTT".equals(dto.getFaculty())
+                && "ESSAY".equals(dto.getExamFormat()) && Integer.valueOf(90).equals(dto.getDefaultDuration())
+                && dto.getExpectedStudents() == 80));
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("createSubject_WhenAdminRole_ShouldReturnHttp403")
-    void createSubject_WhenAdminRole_ShouldReturnHttp403() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT202").subjectName("Hệ điều hành").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-
-        mockMvc.perform(post("/subjects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
+    void adminCannotCreateSubjectEvenWithCsrf() throws Exception {
+        mvc.perform(form(PATH, "IT202", "Hệ điều hành").session(session("ADMIN")).with(csrf()))
                 .andExpect(status().isForbidden());
-
-        verify(subjectService, never()).createSubject(any());
+        verify(subjects, never()).createSubject(any());
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("createSubject_WhenDurationBelow15OrBlankCode_ShouldReturnHttp400")
-    void createSubject_WhenInvalidPayload_ShouldReturnHttp400() throws Exception {
-        SubjectDTO invalid = SubjectDTO.builder()
-                .subjectCode("").subjectName("").faculty("")
-                .examFormat("").specialRoomRequirement("")
-                .defaultDuration(10).expectedStudents(-5).build();
-
-        mockMvc.perform(post("/subjects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalid))
-                        .with(csrf()))
-                .andExpect(status().isBadRequest());
-
-        verify(subjectService, never()).createSubject(any());
+    void invalidSubjectFieldsRenderBadRequestWithoutCallingWriteService() throws Exception {
+        mvc.perform(post(PATH).session(session("EXAM_OFFICER")).with(csrf())
+                        .param("subjectCode", "").param("subjectName", "").param("faculty", "")
+                        .param("examFormat", "").param("specialRoomRequirement", "")
+                        .param("defaultDuration", "10").param("expectedStudents", "-5"))
+                .andExpect(status().isBadRequest()).andExpect(view().name("mvc/catalog/subject-form"))
+                .andExpect(model().attributeHasFieldErrors("form", "subjectCode", "subjectName", "faculty",
+                        "examFormat", "specialRoomRequirement", "defaultDuration", "expectedStudents"));
+        verify(subjects, never()).createSubject(any());
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("updateAndDeleteSubject_WhenAuthorized_ShouldReturnHttp200")
-    void updateAndDeleteSubject_WhenAuthorized_ShouldReturnHttp200() throws Exception {
-        SubjectDTO dto = SubjectDTO.builder()
-                .id(1L).subjectCode("IT101").subjectName("CTDL Mới").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(100).build();
-        when(subjectService.updateSubject(eq(1L), any(SubjectDTO.class))).thenReturn(dto);
-
-        mockMvc.perform(put("/subjects/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dto))
-                        .with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.subjectName").value("CTDL Mới"));
-
-        mockMvc.perform(delete("/subjects/1").with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
-        verify(subjectService).deleteSubject(1L);
+    void officerUpdatesAndDeletesFromNativeForms() throws Exception {
+        var officer = session("EXAM_OFFICER");
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL mới").session(officer).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attributeExists("notice"));
+        mvc.perform(post(PATH + "/1/delete").session(officer).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attributeExists("notice"));
+        verify(subjects).updateSubject(eq(1L), argThat(dto -> "CTDL mới".equals(dto.getSubjectName())));
+        verify(subjects).deleteSubject(1L);
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("importSubjectsExcel_WhenHasFailedRows_ShouldReturnHttp400WithErrorList")
-    void importSubjectsExcel_WhenHasFailedRows_ShouldReturnHttp400WithErrorList() throws Exception {
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "subjects.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "dummy".getBytes());
-        ExcelImportResultDTO failed = ExcelImportResultDTO.builder()
-                .totalRows(1).importedRows(0).failedRows(1)
-                .errors(List.of(ErrorDetail.builder().row(2).field("subjectCode").reason("Trùng").build()))
-                .build();
-        when(subjectService.importSubjectsFromExcel(any())).thenReturn(failed);
-
-        mockMvc.perform(multipart("/subjects/import").file(file).with(csrf()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.errors[0].field").value("subjectCode"));
+    void failedImportRetainsRowFieldAndReasonInsteadOfSuccess() throws Exception {
+        var actor = session("EXAM_OFFICER");
+        var file = workbook(1);
+        var failed = ExcelImportResultDTO.builder().totalRows(1).importedRows(0).failedRows(1)
+                .errors(List.of(ErrorDetail.builder().row(2).field("subjectCode").reason("Trùng").build())).build();
+        when(subjects.previewSubjectsExcel(any())).thenReturn(
+                WorkbookValidation.from(1, Map.of("subjectCode", 0), failed.getErrors()));
+        var draft = stage(actor, file);
+        assertThat(draft.clean()).isFalse();
+        assertThat(draft.totalRows()).isEqualTo(1);
+        assertThat(draft.failedRows()).isEqualTo(1);
+        assertThat(draft.rows().get(0).row()).isEqualTo(2);
+        assertThat(draft.rows().get(0).cells()).anySatisfy(cell -> {
+            assertThat(cell.field()).isEqualTo("subjectCode");
+            assertThat(cell.value()).isEqualTo("IT1");
+            assertThat(cell.reasons()).containsExactly("Trùng");
+        });
+        mvc.perform(apply(draft).session(actor).with(csrf()))
+                .andExpect(redirectedUrl(PATH + "/import/preview?token=" + draft.token() + "&page=0"))
+                .andExpect(flash().attributeExists("problem"))
+                .andExpect(flash().attributeCount(1));
+        verify(subjects, never()).importCampusSubjectsFromExcel(any());
+        actor.invalidate();
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("importSubjectsExcel_WhenAllRowsValid_ShouldReturnHttp200")
-    void importSubjectsExcel_WhenAllRowsValid_ShouldReturnHttp200() throws Exception {
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "subjects.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "dummy".getBytes());
-        ExcelImportResultDTO ok = ExcelImportResultDTO.builder()
-                .totalRows(2).importedRows(2).failedRows(0).errors(List.of()).build();
-        when(subjectService.importSubjectsFromExcel(any())).thenReturn(ok);
-
-        mockMvc.perform(multipart("/subjects/import").file(file).with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.importedRows").value(2));
+    void successfulImportShowsTwoImportedRows() throws Exception {
+        var actor = session("EXAM_OFFICER");
+        var file = workbook(2);
+        when(subjects.previewSubjectsExcel(any())).thenReturn(new WorkbookValidation(2, Map.of("subjectCode", 0), List.of()));
+        when(subjects.importCampusSubjectsFromExcel(any())).thenReturn(ExcelImportResultDTO.builder()
+                .totalRows(2).importedRows(2).failedRows(0).errors(List.of()).build());
+        var draft = stage(actor, file);
+        assertThat(draft.clean()).isTrue();
+        assertThat(draft.totalRows()).isEqualTo(2);
+        verify(subjects, never()).importCampusSubjectsFromExcel(any());
+        mvc.perform(apply(draft).session(actor).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("notice", "Đã nhập 2 dòng từ Excel."))
+                .andExpect(flash().attributeCount(1));
+        var saved = org.mockito.ArgumentCaptor.forClass(org.springframework.web.multipart.MultipartFile.class);
+        verify(subjects).importCampusSubjectsFromExcel(saved.capture());
+        assertThat(saved.getValue().getBytes()).containsExactly(file.getBytes());
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("downloadImportTemplate_WhenAuthorized_ShouldReturnXlsxAttachment")
-    void downloadImportTemplate_WhenAuthorized_ShouldReturnXlsxAttachment() throws Exception {
-        when(subjectService.generateImportTemplate()).thenReturn(new byte[]{1, 2, 3});
-
-        mockMvc.perform(get("/subjects/import/template"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+    void stagedSubjectApplyCannotBypassRoleCsrfOrSessionOwner() throws Exception {
+        var actor = session("EXAM_OFFICER");
+        when(subjects.previewSubjectsExcel(any())).thenReturn(new WorkbookValidation(1, Map.of("subjectCode", 0), List.of()));
+        var draft = stage(actor, workbook(1));
+        mvc.perform(apply(draft).session(actor)).andExpect(status().isForbidden());
+        mvc.perform(apply(draft).session(session("ADMIN")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(apply(draft).session(session("EXAM_OFFICER")).with(csrf())).andExpect(status().isNotFound());
+        verify(subjects, never()).importCampusSubjectsFromExcel(any());
+        actor.invalidate();
     }
 
     @Test
-    @WithMockUser(roles = "STUDENT")
-    @DisplayName("getAllSubjects_WhenStudentRole_ShouldReturnHttp403")
-    void getAllSubjects_WhenStudentRole_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/subjects"))
+    void importTemplateDownloadsExcelAttachment() throws Exception {
+        byte[] xlsx = {1, 2, 3};
+        when(subjects.generateImportTemplate(true)).thenReturn(xlsx);
+        mvc.perform(get(PATH + "/template").session(session("EXAM_OFFICER")))
+                .andExpect(status().isOk()).andExpect(header().string("Content-Type", XLSX))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"mon_hoc_mau.xlsx\""))
+                .andExpect(content().bytes(xlsx));
+        verify(subjects).generateImportTemplate(true);
+    }
+
+    @Test
+    void studentCannotListSubjects() throws Exception {
+        mvc.perform(get(PATH).session(session("STUDENT"))).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void unauthenticatedSubjectListRedirectsToLoginWithoutLoadingData() throws Exception {
+        mvc.perform(get(PATH)).andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrlPattern("**/mvc/login"));
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void adminSeesWarningsAndShortage() throws Exception {
+        var warning = SubjectResourceWarningDTO.builder().subjectId(1L).subjectCode("IT202").subjectName("CSDL")
+                .requiredType("COMPUTER_ROOM").expectedStudents(120).availableCapacity(80).shortage(40).build();
+        var rows = List.of(warning);
+        when(subjects.checkSpecialRoomShortages()).thenReturn(rows);
+        mvc.perform(get(PATH + "/warnings").session(session("ADMIN")))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/subject-warnings"))
+                .andExpect(model().attribute("rows", rows));
+        assertThat(rows).extracting(SubjectResourceWarningDTO::getSubjectCode).containsExactly("IT202");
+        assertThat(rows).extracting(SubjectResourceWarningDTO::getShortage).containsExactly(40);
+    }
+
+    @Test
+    void officerSeesEmptyWarningList() throws Exception {
+        when(subjects.checkSpecialRoomShortages()).thenReturn(List.of());
+        mvc.perform(get(PATH + "/warnings").session(session("EXAM_OFFICER")))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/subject-warnings"))
+                .andExpect(model().attribute("rows", List.of()));
+        verify(subjects).checkSpecialRoomShortages();
+    }
+
+    @Test
+    void studentCannotReadWarnings() throws Exception {
+        mvc.perform(get(PATH + "/warnings").session(session("STUDENT"))).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void teacherCannotReadWarnings() throws Exception {
+        mvc.perform(get(PATH + "/warnings").session(session("TEACHER"))).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void unauthenticatedWarningsRedirectToLoginWithoutLoadingData() throws Exception {
+        mvc.perform(get(PATH + "/warnings")).andExpect(redirectedUrlPattern("**/mvc/login"));
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void adminReadsSubjectsButIsNotAnEditor() throws Exception {
+        var page = page(List.of(catalogSubject()), 0);
+        when(subjects.searchSubjectsPaged(null, null, 0, 20)).thenReturn(page);
+        mvc.perform(get(PATH).session(session("ADMIN"))).andExpect(status().isOk())
+                .andExpect(view().name("mvc/catalog/subjects")).andExpect(model().attribute("rows", page))
+                .andExpect(model().attribute("canEdit", false));
+        assertThat(page.getItems()).extracting(SubjectDTO::getSubjectCode).containsExactly("IT101");
+    }
+
+    @Test
+    void adminCannotLoadOrSubmitCreateForm() throws Exception {
+        var admin = session("ADMIN");
+        mvc.perform(get(PATH + "/new").session(admin)).andExpect(status().isForbidden());
+        mvc.perform(form(PATH, "IT202", "Hệ điều hành").session(admin).with(csrf())).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void adminCannotEditOrDeleteSubject() throws Exception {
+        var admin = session("ADMIN");
+        mvc.perform(get(PATH + "/1/edit").session(admin)).andExpect(status().isForbidden());
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL mới").session(admin).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(post(PATH + "/1/delete").session(admin).with(csrf())).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void adminCannotImportSubject() throws Exception {
+        mvc.perform(multipart(PATH + "/import/preview").file(workbook(1)).session(session("ADMIN")).with(csrf()))
                 .andExpect(status().isForbidden());
-        verify(subjectService, never()).getAllSubjects();
+        verifyNoInteractions(subjects);
     }
 
     @Test
-    @DisplayName("getAllSubjects_WhenUnauthenticated_ShouldReturnHttp401")
-    void getAllSubjects_WhenUnauthenticated_ShouldReturnHttp401() throws Exception {
-        mockMvc.perform(get("/subjects"))
-                .andExpect(status().isUnauthorized());
-    }
-        @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("getResourceWarnings_WhenAdmin_ShouldReturnHttp200")
-    void getResourceWarnings_WhenAdmin_ShouldReturnHttp200() throws Exception {
-        SubjectResourceWarningDTO warning = SubjectResourceWarningDTO.builder()
-                .subjectId(1L).subjectCode("IT202").subjectName("CSDL")
-                .requiredType("COMPUTER_ROOM").expectedStudents(120)
-                .availableCapacity(80).shortage(40).build();
-        when(subjectService.checkSpecialRoomShortages()).thenReturn(List.of(warning));
-
-        mockMvc.perform(get("/subjects/resource-warnings"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].subjectCode").value("IT202"))
-                .andExpect(jsonPath("$.data[0].shortage").value(40));
+    void facultyAndExamFormatFiltersReachTheService() throws Exception {
+        var empty = page(List.of(), 0);
+        when(subjects.searchSubjectsPaged("CNTT", "THEORY", 0, 20)).thenReturn(empty);
+        mvc.perform(get(PATH).session(session("EXAM_OFFICER")).param("faculty", "CNTT").param("examFormat", "THEORY"))
+                .andExpect(status().isOk()).andExpect(model().attribute("rows", empty))
+                .andExpect(model().attribute("faculty", "CNTT")).andExpect(model().attribute("examFormat", "THEORY"));
+        verify(subjects).searchSubjectsPaged("CNTT", "THEORY", 0, 20);
     }
 
     @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("getResourceWarnings_WhenExamOfficer_ShouldReturnHttp200")
-    void getResourceWarnings_WhenExamOfficer_ShouldReturnHttp200() throws Exception {
-        when(subjectService.checkSpecialRoomShortages()).thenReturn(List.of());
-
-        mockMvc.perform(get("/subjects/resource-warnings"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").isArray());
+    void mvcPaginationRendersTotalAndEnforcesFixedPageSize() throws Exception {
+        var empty = page(List.of(), 2);
+        when(subjects.searchSubjectsPaged("CNTT", null, 2, 20)).thenReturn(empty);
+        mvc.perform(get(PATH).session(session("EXAM_OFFICER")).param("faculty", "CNTT").param("page", "2").param("size", "10"))
+                .andExpect(status().isOk()).andExpect(model().attribute("rows", empty));
+        assertThat(empty.getTotalElements()).isZero();
+        assertThat(empty.getPage()).isEqualTo(2);
+        verify(subjects).searchSubjectsPaged("CNTT", null, 2, 20);
     }
 
     @Test
-    @WithMockUser(roles = "STUDENT")
-    @DisplayName("getResourceWarnings_WhenStudent_ShouldReturnHttp403")
-    void getResourceWarnings_WhenStudent_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/subjects/resource-warnings"))
+    void duplicateCreateReturnsConflictAndKeepsEnteredCode() throws Exception {
+        String message = "Mã môn học 'IT202' đã tồn tại trong hệ thống";
+        when(subjects.createSubject(any(SubjectDTO.class))).thenThrow(new BusinessException(409, message));
+        var result = mvc.perform(form(PATH, "IT202", "Hệ điều hành").session(session("EXAM_OFFICER")).with(csrf()))
+                .andExpect(status().isConflict()).andExpect(view().name("mvc/catalog/subject-form"))
+                .andExpect(model().attribute("problem", message)).andReturn();
+        var bound = (SubjectDTO) result.getModelAndView().getModel().get("form");
+        assertThat(bound.getSubjectCode()).isEqualTo("IT202");
+        verify(subjects).createSubject(any(SubjectDTO.class));
+    }
+
+    @Test
+    void duplicateUpdateToAnotherSubjectsCodeReturnsConflict() throws Exception {
+        String message = "Mã môn học 'IT101' đã tồn tại trong hệ thống";
+        when(subjects.updateSubject(eq(2L), any(SubjectDTO.class))).thenThrow(new BusinessException(409, message));
+        mvc.perform(form(PATH + "/2", "IT101", "Trùng mã").session(session("EXAM_OFFICER")).with(csrf()))
+                .andExpect(status().isConflict()).andExpect(view().name("mvc/catalog/subject-form"))
+                .andExpect(model().attribute("problem", message)).andExpect(model().attribute("id", 2L));
+        verify(subjects).updateSubject(eq(2L), argThat(dto -> "IT101".equals(dto.getSubjectCode())));
+    }
+
+    @Test
+    void updateRetainsOwnSubjectCode() throws Exception {
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL mới").session(session("EXAM_OFFICER")).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attributeExists("notice"));
+        verify(subjects).updateSubject(eq(1L), argThat(dto -> "IT101".equals(dto.getSubjectCode())
+                && "CTDL mới".equals(dto.getSubjectName())));
+    }
+
+    @Test
+    void officerCannotWriteSubjectWithoutCsrf() throws Exception {
+        var officer = session("EXAM_OFFICER");
+        mvc.perform(form(PATH, "IT202", "CTDL").session(officer)).andExpect(status().isForbidden());
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL").session(officer)).andExpect(status().isForbidden());
+        mvc.perform(post(PATH + "/1/delete").session(officer)).andExpect(status().isForbidden());
+        mvc.perform(multipart(PATH + "/import/preview").file(workbook(1)).session(officer)).andExpect(status().isForbidden());
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void departmentIdAboveJavascriptPrecisionSurvivesCreateAndEditModel() throws Exception {
+        String submitted = "9007199254740993";
+        long id = 9_007_199_254_740_993L;
+        var officer = session("EXAM_OFFICER");
+        mvc.perform(form(PATH, "IT202", "CTDL").session(officer).with(csrf()).param("departmentId", submitted))
+                .andExpect(redirectedUrl(PATH));
+        verify(subjects).createSubject(argThat(dto -> dto.isResponsibleDepartmentIdSupplied()
+                && Long.valueOf(id).equals(dto.getResponsibleDepartmentId())));
+        var existing = catalogSubject();
+        existing.readResponsibleDepartmentId(com.fasterxml.jackson.databind.node.LongNode.valueOf(id));
+        when(subjects.getAllSubjects()).thenReturn(List.of(existing));
+        mvc.perform(get(PATH + "/1/edit").session(officer)).andExpect(status().isOk())
+                .andExpect(view().name("mvc/catalog/subject-form")).andExpect(model().attribute("form", existing))
+                .andExpect(model().attribute("departmentId", submitted));
+        var mapper = new ObjectMapper();
+        var serialized = mapper.readTree(mapper.writeValueAsString(existing)).path("responsibleDepartmentId");
+        assertThat(serialized.isTextual()).isTrue();
+        assertThat(serialized.textValue()).isEqualTo(submitted);
+    }
+
+    @Test
+    void departmentUpdatesKeepClearOrSetExplicitly() throws Exception {
+        final long max = Long.MAX_VALUE;
+        var officer = session("EXAM_OFFICER");
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL").session(officer).with(csrf()))
+                .andExpect(redirectedUrl(PATH));
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL").session(officer).with(csrf()).param("departmentAction", "CLEAR"))
+                .andExpect(redirectedUrl(PATH));
+        mvc.perform(form(PATH + "/1", "IT101", "CTDL").session(officer).with(csrf()).param("departmentAction", "SET")
+                        .param("departmentId", Long.toString(max)))
+                .andExpect(redirectedUrl(PATH));
+        var captured = org.mockito.ArgumentCaptor.forClass(SubjectDTO.class);
+        verify(subjects, times(3)).updateSubject(eq(1L), captured.capture());
+        var rows = captured.getAllValues();
+        assertThat(rows.get(0).isResponsibleDepartmentIdSupplied()).isFalse();
+        assertThat(rows.get(0).getResponsibleDepartmentId()).isNull();
+        assertThat(rows.get(1).isResponsibleDepartmentIdSupplied()).isTrue();
+        assertThat(rows.get(1).getResponsibleDepartmentId()).isNull();
+        assertThat(rows.get(2).isResponsibleDepartmentIdSupplied()).isTrue();
+        assertThat(rows.get(2).getResponsibleDepartmentId()).isEqualTo(max);
+    }
+
+    @Test
+    void outOfRangeAndMalformedDepartmentIdsNeverReachWriteService() throws Exception {
+        var officer = session("EXAM_OFFICER");
+        for (String invalid : List.of("9223372036854775808", "9.01", "0", "-1")) {
+            mvc.perform(form(PATH + "/1", "IT101", "CTDL").session(officer).with(csrf())
+                            .param("departmentAction", "SET").param("departmentId", invalid))
+                    .andExpect(status().isBadRequest()).andExpect(view().name("mvc/catalog/subject-form"))
+                    .andExpect(model().attribute("departmentId", invalid)).andExpect(model().attributeExists("problem"));
+        }
+        verifyNoInteractions(subjects);
+    }
+
+    @Test
+    void adminCanDownloadLegacyExcelExportButCannotImportIt() throws Exception {
+        var admin = session("ADMIN");
+        byte[] bytes = {4, 5, 6};
+        when(subjects.exportSubjectsExcel("CNTT", "ESSAY", false)).thenReturn(bytes);
+        mvc.perform(get(PATH + "/export").session(admin).param("faculty", "CNTT").param("examFormat", "ESSAY")
+                        .param("includeResponsibleDepartment", "false"))
+                .andExpect(status().isOk()).andExpect(header().string("Content-Type", XLSX))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"danh_sach_mon_hoc.xlsx\""))
+                .andExpect(content().bytes(bytes));
+        mvc.perform(multipart(PATH + "/import/preview").file(workbook(1)).session(admin).with(csrf()))
                 .andExpect(status().isForbidden());
-        verify(subjectService, never()).checkSpecialRoomShortages();
+        verify(subjects).exportSubjectsExcel("CNTT", "ESSAY", false);
+        verify(subjects, never()).importCampusSubjectsFromExcel(any());
     }
 
-    @Test
-    @WithMockUser(roles = "LECTURER")
-    @DisplayName("getResourceWarnings_WhenLecturer_ShouldReturnHttp403")
-    void getResourceWarnings_WhenLecturer_ShouldReturnHttp403() throws Exception {
-        mockMvc.perform(get("/subjects/resource-warnings"))
-                .andExpect(status().isForbidden());
-        verify(subjectService, never()).checkSpecialRoomShortages();
+    private static SubjectDTO catalogSubject() {
+        return SubjectDTO.builder().id(1L).subjectCode("IT101").subjectName("CTDL").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").defaultDuration(90).expectedStudents(100).build();
     }
 
-    @Test
-    @DisplayName("getResourceWarnings_WhenUnauthenticated_ShouldReturnHttp401")
-    void getResourceWarnings_WhenUnauthenticated_ShouldReturnHttp401() throws Exception {
-        mockMvc.perform(get("/subjects/resource-warnings"))
-                .andExpect(status().isUnauthorized());
+    private static PageResponse<SubjectDTO> page(List<SubjectDTO> rows, int index) {
+        return PageResponse.<SubjectDTO>builder().items(rows).page(index).size(20)
+                .totalElements(rows.size()).totalPages(rows.isEmpty() ? 0 : 1).build();
     }
 
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("ESS-154: ADMIN được xem danh sách môn học")
-    void getAllSubjects_WhenAdmin_ShouldReturnHttp200() throws Exception {
-        SubjectDTO dto = SubjectDTO.builder()
-                .id(1L).subjectCode("IT101").subjectName("CTDL").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(100).isGeneral(false).build();
-        when(subjectService.searchSubjects(null, null)).thenReturn(List.of(dto));
-
-        mockMvc.perform(get("/subjects"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].subjectCode").value("IT101"));
+    private static MockHttpServletRequestBuilder form(String path, String code, String name) {
+        return post(path).param("subjectCode", code).param("subjectName", name).param("faculty", "CNTT")
+                .param("examFormat", "ESSAY").param("specialRoomRequirement", "NONE")
+                .param("defaultDuration", "90").param("expectedStudents", "80").param("general", "false");
     }
 
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("ESS-154: ADMIN không được tạo môn học (403)")
-    void createSubject_WhenAdmin_ShouldReturnHttp403() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT202").subjectName("Hệ điều hành").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-
-        mockMvc.perform(post("/subjects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
-                .andExpect(status().isForbidden());
-        verify(subjectService, never()).createSubject(any());
+    private WorkbookDraftStore.Page stage(MockHttpSession actor, MockMultipartFile file) throws Exception {
+        String url = mvc.perform(multipart(PATH + "/import/preview").file(file).session(actor).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        assertThat(url).startsWith(PATH + "/import/preview?token=");
+        var result = mvc.perform(get(url).session(actor))
+                .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/workbook-preview")).andReturn();
+        return (WorkbookDraftStore.Page) result.getModelAndView().getModel().get("draft");
     }
 
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("ESS-154: ADMIN không được sửa/xóa môn học (403)")
-    void updateAndDeleteSubject_WhenAdmin_ShouldReturnHttp403() throws Exception {
-        SubjectDTO dto = SubjectDTO.builder()
-                .id(1L).subjectCode("IT101").subjectName("CTDL Mới").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(100).build();
-
-        mockMvc.perform(put("/subjects/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dto))
-                        .with(csrf()))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(delete("/subjects/1").with(csrf()))
-                .andExpect(status().isForbidden());
-        verify(subjectService, never()).updateSubject(any(), any());
-        verify(subjectService, never()).deleteSubject(any());
+    private static MockHttpServletRequestBuilder apply(WorkbookDraftStore.Page draft) {
+        return post(PATH + "/import/apply").param("token", draft.token()).param("version", Long.toString(draft.version()));
     }
 
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    @DisplayName("ESS-154: ADMIN không được import môn học (403)")
-    void importSubjectsExcel_WhenAdmin_ShouldReturnHttp403() throws Exception {
-        MockMultipartFile file = new MockMultipartFile(
-                "file", "subjects.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "dummy".getBytes());
-
-        mockMvc.perform(multipart("/subjects/import").file(file).with(csrf()))
-                .andExpect(status().isForbidden());
-        verify(subjectService, never()).importSubjectsFromExcel(any());
-    }
-
-    @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("ESS-155: GET /subjects lọc theo khoa và hình thức thi")
-    void getAllSubjects_WithFilters_ShouldPassToService() throws Exception {
-        when(subjectService.searchSubjects("CNTT", "THEORY")).thenReturn(List.of());
-
-        mockMvc.perform(get("/subjects").param("faculty", "CNTT").param("examFormat", "THEORY"))
-                .andExpect(status().isOk());
-        verify(subjectService).searchSubjects("CNTT", "THEORY");
-    }
-
-    @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("ESS-155: GET /subjects trả về trang khi có page/size")
-    void getAllSubjects_WithPaging_ShouldReturnPageResponse() throws Exception {
-        when(subjectService.searchSubjectsPaged("CNTT", null, 0, 10))
-                .thenReturn(com.ess.common.dto.PageResponse.<SubjectDTO>builder()
-                        .items(List.of()).page(0).size(10).totalElements(0).totalPages(0).build());
-
-        mockMvc.perform(get("/subjects").param("faculty", "CNTT").param("page", "0").param("size", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalElements").value(0));
-        verify(subjectService).searchSubjectsPaged("CNTT", null, 0, 10);
-    }
-
-    @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("ESS-155: tạo môn trùng mã trả về HTTP 409")
-    void createSubject_WhenDuplicateCode_ShouldReturnHttp409() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT202").subjectName("Hệ điều hành").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-        when(subjectService.createSubject(any(SubjectDTO.class)))
-                .thenThrow(new com.ess.common.exception.BusinessException(409, "Mã môn học 'IT202' đã tồn tại trong hệ thống"));
-
-        mockMvc.perform(post("/subjects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
-                .andExpect(status().isConflict());
-    }
-
-    @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("ESS-155: cập nhật sang mã môn trùng môn khác trả về HTTP 409")
-    void updateSubject_WhenDuplicateCodeOfAnotherSubject_ShouldReturnHttp409() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT101").subjectName("Trùng mã").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-        when(subjectService.updateSubject(org.mockito.ArgumentMatchers.eq(2L), any(SubjectDTO.class)))
-                .thenThrow(new com.ess.common.exception.BusinessException(409, "Mã môn học 'IT101' đã tồn tại trong hệ thống"));
-
-        mockMvc.perform(put("/subjects/2")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
-                .andExpect(status().isConflict());
-    }
-
-    @Test
-    @WithMockUser(roles = "EXAM_OFFICER")
-    @DisplayName("ESS-155: cập nhật giữ nguyên mã của chính môn đó thành công")
-    void updateSubject_WhenKeepingOwnCode_ShouldReturnHttp200() throws Exception {
-        SubjectDTO request = SubjectDTO.builder()
-                .subjectCode("IT101").subjectName("CTDL mới").faculty("CNTT")
-                .examFormat("THEORY").specialRoomRequirement("NONE")
-                .defaultDuration(90).expectedStudents(80).isGeneral(false).build();
-        when(subjectService.updateSubject(org.mockito.ArgumentMatchers.eq(1L), any(SubjectDTO.class)))
-                .thenReturn(request);
-
-        mockMvc.perform(put("/subjects/1")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
-                        .with(csrf()))
-                .andExpect(status().isOk());
+    private static MockMultipartFile workbook(int count) throws Exception {
+        try (var book = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = book.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue("Subject code");
+            for (int i = 1; i <= count; i++) sheet.createRow(i).createCell(0).setCellValue("IT" + i);
+            book.write(out);
+            return new MockMultipartFile("file", "subjects.xlsx", XLSX, out.toByteArray());
+        }
     }
 }

@@ -13,6 +13,8 @@ import com.ess.modules.schedule.service.SeatingRollCallService;
 import com.ess.modules.student.dto.StudentDTO;
 import com.ess.modules.student.dto.StudentExcelRowDto;
 import com.ess.modules.student.dto.StudentImportResultResponse;
+import com.ess.modules.student.dto.StudentScopedPreview;
+import com.ess.modules.room.dto.WorkbookValidation;
 import com.ess.modules.student.dto.UpdateStudentRegistrationRequest;
 import com.ess.modules.student.entity.Student;
 import com.ess.modules.student.entity.StudentEnrollment;
@@ -38,12 +40,16 @@ import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
@@ -109,6 +115,60 @@ public class StudentServiceImpl implements StudentService {
         this.studentScheduleCache = studentScheduleCache;
     }
 
+    /** Immutable data-only plan, never a retained managed entity or mutable workbook handle. */
+    private record FullRowValue(Integer stt, String studentCode, String fullName, String middleName, String firstName,
+            String dateOfBirth, String gender, String className, String faculty, String subjectCode,
+            String subjectName, String courseClassCode) {
+        static FullRowValue from(StudentExcelRowDto row) {
+            return new FullRowValue(row.getStt(), row.getStudentCode(), row.getFullName(), row.getMiddleName(),
+                    row.getFirstName(), row.getDateOfBirthStr(), row.getGender(), row.getClassName(), row.getFaculty(),
+                    row.getSubjectCode(), row.getSubjectName(), row.getCourseClassCode());
+        }
+        StudentExcelRowDto dto() {
+            return StudentExcelRowDto.builder().stt(stt).studentCode(studentCode).fullName(fullName)
+                    .middleName(middleName).firstName(firstName).dateOfBirthStr(dateOfBirth).gender(gender)
+                    .className(className).faculty(faculty).subjectCode(subjectCode)
+                    .subjectName(subjectName).courseClassCode(courseClassCode).build();
+        }
+    }
+
+    private record FullImportPlan(List<FullRowValue> rows, WorkbookValidation validation) {
+        FullImportPlan { rows=List.copyOf(rows); }
+    }
+
+    private record QuickImportPlan(List<SimpleImportRow> rows, WorkbookValidation validation,
+            Long scheduleId, String semesterId) {
+        QuickImportPlan { rows=List.copyOf(rows); }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkbookValidation previewFullStudentExcel(MultipartFile file, String semesterId) {
+        if (semesterId == null || semesterId.isBlank() || semesterId.trim().length() > 50)
+            throw new BusinessException("Mã học kỳ không hợp lệ.");
+        return prepareFullImport(file,semesterId.trim()).validation();
+    }
+
+    private FullImportPlan prepareFullImport(MultipartFile file, String semesterId) {
+        var parsed=importHelper.parseFullWorkbook(file);
+        Set<String> existingDbKeys = loadExistingEnrollmentKeys(semesterId);
+        Set<String> fileEnrollmentKeys = new HashSet<>();
+        List<ErrorDetail> errors = new ArrayList<>();
+        List<FullRowValue> rows = new ArrayList<>();
+        var conflicts=studentAccounts.conflictingStudentCodes(parsed.rows().stream().map(row -> row.dto().getStudentCode())
+                .filter(code -> importHelper.findStudentCodeValidationError(code)==null).toList());
+        for (ParsedFullRow row : parsed.rows()) {
+            StudentExcelRowDto dto = row.dto();
+            rows.add(FullRowValue.from(dto));
+            boolean existsInDb = dto.getStudentCode() != null && !dto.getStudentCode().isBlank()
+                    && dto.getSubjectCode() != null && !dto.getSubjectCode().isBlank()
+                    && existingDbKeys.contains(buildDedupeKey(dto.getStudentCode(), dto.getSubjectCode()));
+            importHelper.validateFullRow(dto, row.excelRowNumber(), semesterId, fileEnrollmentKeys, existsInDb, errors);
+            addAccountConflict(errors, conflicts, row.excelRowNumber(), dto.getStudentCode());
+        }
+        return new FullImportPlan(rows,WorkbookValidation.from(rows.size(),parsed.columns(),errors));
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public StudentImportResultResponse importStudentsFromExcel(MultipartFile file, String semesterId) {
@@ -116,59 +176,85 @@ public class StudentServiceImpl implements StudentService {
         String activeSemesterId = (semesterId != null && !semesterId.isBlank())
                 ? semesterId
                 : resolveActiveSemesterId();
-        List<ParsedFullRow> parsedRows = importHelper.parseFullExcelRows(file);
-        Set<String> existingDbKeys = loadExistingEnrollmentKeys(activeSemesterId);
-
-        List<StudentExcelRowDto> rowDtos = new ArrayList<>(parsedRows.size());
-        List<ErrorDetail> errors = new ArrayList<>();
-        Set<String> fileEnrollmentKeys = new HashSet<>();
-
-        for (ParsedFullRow parsed : parsedRows) {
-            StudentExcelRowDto dto = parsed.dto();
-            rowDtos.add(dto);
-
-            boolean existsInDb = dto.getStudentCode() != null && !dto.getStudentCode().isBlank()
-                    && dto.getSubjectCode() != null && !dto.getSubjectCode().isBlank()
-                    && existingDbKeys.contains(buildDedupeKey(dto.getStudentCode(), dto.getSubjectCode()));
-
-            importHelper.validateFullRow(dto, parsed.excelRowNumber(), activeSemesterId, fileEnrollmentKeys, existsInDb, errors);
-        }
-
-        if (!errors.isEmpty()) {
+        var plan=prepareFullImport(file,activeSemesterId);
+        var validation=plan.validation();
+        if (!validation.clean()) {
             triggerRollbackIfActive();
-            long failedRowCount = errors.stream().map(ErrorDetail::getRow).distinct().count();
             return StudentImportResultResponse.builder()
-                    .totalRows(rowDtos.size())
-                    .importedRows(0)
-                    .failedRows((int) failedRowCount)
-                    .errors(errors)
-                    .build();
+                    .totalRows(validation.totalRows()).importedRows(0).failedRows(validation.failedRows())
+                    .errors(validation.errors()).build();
         }
+        saveFullStudentsAndEnrollments(plan.rows().stream().map(FullRowValue::dto).toList(), activeSemesterId);
+        return StudentImportResultResponse.builder().totalRows(validation.totalRows())
+                .importedRows(validation.totalRows()).failedRows(0).errors(List.of()).build();
+    }
 
-        saveFullStudentsAndEnrollments(rowDtos, activeSemesterId);
+    @Override
+    @Transactional(readOnly = true)
+    public StudentScopedPreview previewQuickStudentExcel(MultipartFile file) {
+        var plan=prepareQuickImport(file, false, null, null);
+        return new StudentScopedPreview(plan.validation(),plan.scheduleId(),plan.semesterId());
+    }
 
-        return StudentImportResultResponse.builder()
-                .totalRows(rowDtos.size())
-                .importedRows(rowDtos.size())
-                .failedRows(0)
-                .errors(List.of())
-                .build();
+    @Override
+    @Transactional(readOnly = true)
+    public WorkbookValidation previewQuickStudentExcel(MultipartFile file, Long expectedScheduleId, String expectedSemesterId) {
+        return prepareQuickImport(file,true,expectedScheduleId,expectedSemesterId).validation();
+    }
+
+    private QuickImportPlan prepareQuickImport(MultipartFile file, boolean scoped, Long expectedScheduleId,
+            String expectedSemesterId) {
+        var parsed=importHelper.parseSimpleWorkbook(file);
+        List<ErrorDetail> errors=importHelper.validateSimpleRows(parsed.rows());
+        ExamSchedule selected = resolveActiveSchedule();
+        com.ess.modules.solver.optimizer.SectionScheduleGuard.requireSupportedPolicy(selected);
+        if (selected != null && selected.getPolicyVersion() >= 2) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(),
+                    "Không nhập nhanh vào lịch theo lớp học phần. Nhập theo kỳ, liên kết lớp và sinh lại lịch.");
+        }
+        Long scheduleId=selected == null ? null : selected.getId();
+        String semesterId = semesterOf(selected);
+        if (scoped && (!Objects.equals(expectedScheduleId,scheduleId) || !Objects.equals(expectedSemesterId,semesterId))) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(),"Lịch hoặc học kỳ nhập nhanh đã thay đổi. Hãy tạo bản nháp mới.");
+        }
+        var conflicts=studentAccounts.conflictingStudentCodes(parsed.rows().stream().map(SimpleImportRow::studentCode)
+                .filter(code -> importHelper.findStudentCodeValidationError(code)==null).toList());
+        for (var row:parsed.rows()) addAccountConflict(errors,conflicts,row.rowNumber(),row.studentCode());
+        return new QuickImportPlan(parsed.rows(),WorkbookValidation.from(parsed.rows().size(),parsed.columns(),errors),
+                scheduleId,semesterId);
+    }
+
+    private void addAccountConflict(List<ErrorDetail> errors,Set<String> conflicts,int row,String code) {
+        if(code != null && conflicts.contains(code.trim().toUpperCase(Locale.ROOT))) {
+            errors.add(ErrorDetail.builder().row(row).entity("Student").field("studentCode").rejectedValue(code)
+                    .reason("MSSV trùng tài khoản có vai trò khác.").build());
+        }
     }
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public int importStudentsFromExcel(MultipartFile file) {
         lockSectionMutation();
-        List<SimpleImportRow> rows = importHelper.parseAndValidateSimpleRows(file);
-        ExamSchedule selected = resolveActiveSchedule();
-        if (selected != null && selected.getPolicyVersion() >= 2) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(),
-                    "Không nhập nhanh vào lịch theo lớp học phần. Nhập theo kỳ, liên kết lớp và sinh lại lịch.");
+        return applyQuickImport(prepareQuickImport(file,false,null,null));
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public int importQuickStudentExcel(MultipartFile file, Long expectedScheduleId, String expectedSemesterId) {
+        lockSectionMutation();
+        return applyQuickImport(prepareQuickImport(file,true,expectedScheduleId,expectedSemesterId));
+    }
+
+    private int applyQuickImport(QuickImportPlan plan) {
+        if(!plan.validation().clean()) {
+            var issue=plan.validation().issues().getFirst();
+            throw new BusinessException("Dòng " + issue.row() + ": " + issue.reason());
         }
-        String semesterId = semesterOf(selected);
+        List<SimpleImportRow> rows=plan.rows();
+        String semesterId=plan.semesterId();
+        Long scheduleId=plan.scheduleId();
         // This is the existing optional registration sync, not scheduling a new seat.
         // Use the same parent lock as edits/publication before seeing existing registrations.
-        Long scheduleId = selected == null ? null : selected.getId();
         // Inspect the scalar locked state, not the entity already managed by the initial listing.
         boolean canSync = scheduleId != null
                 && allowsImportSync(examScheduleRepository.lockAndFetchScheduleState(scheduleId));
@@ -285,6 +371,58 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<StudentDTO> getManagementPage(String keyword, String semesterId, EnrollmentType type,
+                                              Pageable pageable) {
+        List<StudentDTO> merged = managementRegistrations();
+        // Classification depends on the full merged population, not on the selected filters or page.
+        String needle = normalizeManagementText(keyword);
+        String term = StringUtils.hasText(semesterId) ? normalizeManagementText(semesterId) : null;
+        long offset = pageable.getOffset();
+        List<StudentDTO> pageRows = new ArrayList<>();
+        long total = 0;
+        for (StudentDTO row : merged) {
+            if ((term != null && !term.equals(normalizeManagementText(row.getSemesterId())))
+                    || (type != null && type != row.getEnrollmentType())
+                    || !matchesManagementKeyword(row, needle)) {
+                continue;
+            }
+            if (total >= offset && pageRows.size() < pageable.getPageSize()) {
+                // The list still needs source and IDs for authorized edit links.
+                if (StudentExamScheduleVisibility.isHiddenStatus(row.getScheduleStatus())) {
+                    row.setSbd(null);
+                    row.setSeatNumber(0);
+                }
+                pageRows.add(row);
+            }
+            total++;
+        }
+        return new PageImpl<>(pageRows, pageable, total);
+    }
+
+    private List<StudentDTO> managementRegistrations() {
+        var cache = studentMapper.newManagementMappingCache();
+        List<StudentDTO> registrations = registrationRepository.findManagementRows().stream()
+                .map(row -> studentMapper.toManagementRegistrationDTO(row, cache)).toList();
+        List<StudentDTO> enrollments = studentEnrollmentRepository.findManagementRows().stream()
+                .map(row -> studentMapper.toManagementEnrollmentDTO(row, cache)).toList();
+        return mergeAndClassify(registrations, enrollments, true);
+    }
+
+    private static boolean matchesManagementKeyword(StudentDTO row, String needle) {
+        return needle.isEmpty() || normalizeManagementText(row.getMssv()).contains(needle)
+                || normalizeManagementText(row.getFullName()).contains(needle)
+                || normalizeManagementText(row.getClassGroup()).contains(needle)
+                || normalizeManagementText(row.getSubjectCode()).contains(needle)
+                || normalizeManagementText(row.getSubjectName()).contains(needle)
+                || normalizeManagementText(row.getFaculty()).contains(needle);
+    }
+
+    private static String normalizeManagementText(String value) {
+        return value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public StudentDTO updateRegistration(Long id, UpdateStudentRegistrationRequest request) {
         lockSectionMutation();
@@ -325,6 +463,7 @@ public class StudentServiceImpl implements StudentService {
                 Long originalSessionId = session.getId();
                 var lockedParent = examScheduleRepository.lockPublicationState(scheduleId)
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch thi với mã: " + scheduleId));
+                com.ess.modules.solver.optimizer.SectionScheduleGuard.requireSupportedPolicy(parentSchedule);
                 Number lockedFlag = lockedParent.getLockedFlag();
                 scheduleEditPolicy.requireEditable(
                         lockedParent.getStatus(),
@@ -522,6 +661,10 @@ public class StudentServiceImpl implements StudentService {
 
     @Override
     public List<StudentDTO> flagRetakeAndAcceleratedStudents(List<StudentDTO> studentList) {
+        return classifyRegistrations(studentList, false);
+    }
+
+    private List<StudentDTO> classifyRegistrations(List<StudentDTO> studentList, boolean management) {
         if (studentList == null || studentList.isEmpty()) {
             return studentList;
         }
@@ -530,12 +673,18 @@ public class StudentServiceImpl implements StudentService {
                 .filter(Objects::nonNull)
                 .filter(s -> !s.isBlank())
                 .toList());
-        return flagClassifier.classifyStudentDTOs(studentList, subjectsByCode);
+        return management ? flagClassifier.classifyManagementStudentDTOs(studentList, subjectsByCode)
+                : flagClassifier.classifyStudentDTOs(studentList, subjectsByCode);
     }
 
     private List<StudentDTO> mergeAndClassify(List<StudentDTO> regDtos, List<StudentDTO> enrollmentDtos) {
+        return mergeAndClassify(regDtos, enrollmentDtos, false);
+    }
+
+    private List<StudentDTO> mergeAndClassify(List<StudentDTO> regDtos, List<StudentDTO> enrollmentDtos,
+                                               boolean management) {
         if (enrollmentDtos.isEmpty()) {
-            return flagRetakeAndAcceleratedStudents(new ArrayList<>(regDtos));
+            return classifyRegistrations(new ArrayList<>(regDtos), management);
         }
 
         Map<String, List<StudentDTO>> enrollmentsByScopedKey = new LinkedHashMap<>();
@@ -597,7 +746,7 @@ public class StudentServiceImpl implements StudentService {
             }
         }
 
-        return flagRetakeAndAcceleratedStudents(result);
+        return classifyRegistrations(result, management);
     }
 
     private String buildScopedEnrollmentKey(String mssv, String subjectCode, String semesterId) {

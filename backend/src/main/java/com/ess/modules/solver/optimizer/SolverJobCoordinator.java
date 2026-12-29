@@ -2,6 +2,7 @@ package com.ess.modules.solver.optimizer;
 
 import com.ess.common.exception.BusinessException;
 import com.ess.common.exception.ResourceNotFoundException;
+import com.ess.modules.constraint.service.ExamStaffingPolicy;
 import com.ess.modules.room.entity.Room;
 import com.ess.modules.room.repository.RoomRepository;
 import com.ess.modules.schedule.dto.ScheduleRequestDTO;
@@ -140,13 +141,31 @@ final class SolverJobCoordinator {
     String queueAutoScheduling(ScheduleRequestDTO req,
             Function<Runnable, CompletableFuture<Void>> dispatcher, BoundedSolver solver,
             BottleneckAnalysisService bottlenecks, boolean v2) {
-        validateRequestShape(req);
+        ScheduleRequestDTO snapshot = snapshotRequest(req);
+        validateRequestShape(snapshot);
+        int mcq = ExamStaffingPolicy.normalizeMcqProctors(snapshot.getMcqProctors());
+        if (mcq == 2 && !v2)
+            throw new BusinessException(409, "Chế độ trắc nghiệm 2 giám thị yêu cầu chính sách Campus.");
         var work = new LocalWorkerLease(localRestoreGate.acquireJob());
         try {
-            return admitAndDispatch(req, work, dispatcher, solver, bottlenecks, v2);
+            return admitAndDispatch(snapshot, work, dispatcher, solver, bottlenecks, v2);
         } finally {
             work.releaseIfNotSubmitted();
         }
+    }
+
+    /** Copy the request before admission/dispatch, including lists with invalid/null IDs
+     * so existing catalog validation retains its precise diagnostics. Null MCQ remains the
+     * immutable historical/default choice (1), not a mutable global setting. */
+    static ScheduleRequestDTO snapshotRequest(ScheduleRequestDTO req) {
+        Objects.requireNonNull(req, "schedule request");
+        return ScheduleRequestDTO.builder()
+                .academicTerm(req.getAcademicTerm()).startDate(req.getStartDate()).endDate(req.getEndDate())
+                .organizingFacultyId(req.getOrganizingFacultyId())
+                .subjectIds(req.getSubjectIds() == null ? null : Collections.unmodifiableList(new ArrayList<>(req.getSubjectIds())))
+                .availableRoomIds(req.getAvailableRoomIds() == null ? null : Collections.unmodifiableList(new ArrayList<>(req.getAvailableRoomIds())))
+                .populationSize(req.getPopulationSize()).maxGenerations(req.getMaxGenerations())
+                .solutionCount(req.getSolutionCount()).mcqProctors(req.getMcqProctors()).build();
     }
 
     private static void validateRequestShape(ScheduleRequestDTO req) {

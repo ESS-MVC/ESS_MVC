@@ -7,6 +7,7 @@ import com.ess.modules.schedule.entity.ExamSchedule;
 import com.ess.modules.schedule.entity.ScheduleUnlockRequest;
 import com.ess.modules.schedule.repository.ExamScheduleRepository;
 import com.ess.modules.schedule.repository.ScheduleUnlockRequestRepository;
+import com.ess.modules.solver.optimizer.SectionScheduleGuard;
 import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
@@ -35,6 +36,7 @@ final class ScheduleUnlockWorkflow {
         ExamSchedule schedule = examScheduleRepository.findByIdForUpdate(scheduleId)
                 .or(() -> examScheduleRepository.findById(scheduleId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch thi với mã: " + scheduleId));
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         if (!EmergencyUnlockRequestPolicy.requiresEmergencyUnlock(schedule)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
                     "Lịch thi hiện chưa bị khóa, không cần gửi yêu cầu mở khóa khẩn cấp.");
@@ -76,6 +78,7 @@ final class ScheduleUnlockWorkflow {
 
         boolean approve = EmergencyUnlockRequestPolicy.isApprovalOfPendingRequest(req, decision);
         ExamSchedule schedule = approve ? findScheduleForUpdateOrThrow(req.getScheduleId()) : null;
+        SectionScheduleGuard.requireSupportedPolicy(schedule);
         if (schedule != null && !EmergencyUnlockRequestPolicy.requiresEmergencyUnlock(schedule)) {
             throw new BusinessException(HttpStatus.CONFLICT.value(),
                     "Lịch thi hiện không còn ở trạng thái cần mở khóa. Yêu cầu chưa được áp dụng.");

@@ -8,7 +8,17 @@ import com.ess.modules.auth.dto.UserDTO;
 import com.ess.modules.auth.service.UserService;
 import com.ess.modules.lecturer.service.FacultyService;
 import com.ess.modules.student.dto.StudentDTO;
-import com.ess.modules.student.dto.StudentImportResultResponse;
+import com.ess.modules.room.dto.WorkbookValidation;
+import com.ess.modules.room.service.RoomService;
+import com.ess.modules.student.service.SubjectService;
+import com.ess.modules.lecturer.service.LecturerExcelImportService;
+import com.ess.modules.lecturer.service.BusyTimeExcelImportService;
+import com.ess.mvc.catalog.WorkbookDraftStore;
+import com.ess.mvc.catalog.WorkbookImportMvcController;
+import org.springframework.mock.web.MockHttpSession;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import java.io.ByteArrayOutputStream;
+import java.util.Map;
 import com.ess.modules.student.dto.UpdateStudentRegistrationRequest;
 import com.ess.modules.student.service.StudentFlagDetectionService;
 import com.ess.modules.student.service.StudentService;
@@ -117,20 +127,39 @@ class PeopleMvcControllerTest {
     }
 
     @Test
-    void invalidWorkbookRemainsVisibleWithItsScopedImportReceipt() {
-        try (ValidatorFactory v = Validation.buildDefaultValidatorFactory()) {
-            var controller = new StudentManagementMvcController(students, flags, v.getValidator());
-            var file = new MockMultipartFile("file", "roster.xlsx", "application/octet-stream", new byte[] { 1 });
-            var receipt = StudentImportResultResponse.builder().totalRows(1).failedRows(1).build();
-            when(students.importStudentsFromExcel(file, "2024.1")).thenReturn(receipt);
-            var model = new ExtendedModelMap();
-            var response = new MockHttpServletResponse();
-            assertEquals("mvc/people/student-import", controller.importBySemester(file, " 2024.1 ", model,
-                    response, new RedirectAttributesModelMap()));
-            assertEquals(400, response.getStatus());
-            assertSame(receipt, model.get("result"));
-            verify(students, never()).importStudentsFromExcel(any());
+    void invalidWorkbookRemainsVisibleWithItsScopedImportReceipt() throws Exception {
+        byte[] bytes;
+        try (var workbook = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet();
+            sheet.createRow(0).createCell(0).setCellValue("MSSV");
+            sheet.createRow(1).createCell(0).setCellValue("invalid");
+            workbook.write(out);
+            bytes = out.toByteArray();
         }
+        var file = new MockMultipartFile("file", "roster.xlsx", "application/octet-stream", bytes);
+        var receipt = new WorkbookValidation(1, Map.of("studentCode", 0),
+                List.of(new WorkbookValidation.Issue(2, "STUDENT", "studentCode", "invalid", "Invalid code")));
+        when(students.previewFullStudentExcel(any(), eq("2024.1"))).thenReturn(receipt);
+        var store = new WorkbookDraftStore(mock(RoomService.class), mock(SubjectService.class), students,
+                mock(LecturerExcelImportService.class), mock(BusyTimeExcelImportService.class));
+        var controller = new WorkbookImportMvcController(store);
+        var session = new MockHttpSession();
+        var actor = role("EXAM_OFFICER");
+        var target = controller.start("students-full", file, " 2024.1 ", session, actor,
+                new RedirectAttributesModelMap());
+        assertTrue(target.startsWith("redirect:/mvc/catalog/students-full/import/preview?token="));
+        String token = target.split("token=")[1].split("&")[0];
+        var model = new ExtendedModelMap();
+        assertEquals("mvc/catalog/workbook-preview", controller.view("students-full", token, 0, session, actor, model));
+        var page = (WorkbookDraftStore.Page) model.get("draft");
+        assertEquals("2024.1", page.semesterId());
+        assertEquals(1, page.failedRows());
+        assertEquals(1, page.issueCount());
+        assertFalse(page.clean());
+        assertTrue(page.rows().getFirst().cells().getFirst().invalid());
+        verify(students).previewFullStudentExcel(any(), eq("2024.1"));
+        verify(students, never()).importStudentsFromExcel(any());
+        verify(students, never()).importStudentsFromExcel(any(), anyString());
     }
 
     private Authentication role(String name) {

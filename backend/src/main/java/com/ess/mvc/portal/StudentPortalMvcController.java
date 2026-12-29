@@ -1,6 +1,8 @@
 package com.ess.mvc.portal;
 
-import com.ess.modules.student.controller.StudentPortalController;
+import com.ess.common.exception.BusinessException;
+import com.ess.mvc.schedule.ScheduleDownloadResponses;
+import java.util.regex.Pattern;
 import com.ess.modules.student.service.StudentPortalService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequestMapping("/mvc/student")
 public class StudentPortalMvcController {
     private final StudentPortalService service;
-    private final StudentPortalController exports;
+    private static final Pattern SAFE_MSSV_PATTERN = Pattern.compile("^[A-Za-z0-9_-]+$");
 
     @GetMapping({"", "/"})
     @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
@@ -63,12 +65,18 @@ public class StudentPortalMvcController {
     @GetMapping("/export.xlsx")
     @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
     public ResponseEntity<byte[]> excel(Authentication actor) {
-        return PortalResponses.privateFile(exports.exportMyExamsExcel(actor));
+        return ScheduleDownloadResponses.download(service.exportMyExamScheduleExcel(actor.getName()),
+                "lich-thi-ca-nhan-" + actor.getName(), false);
     }
 
     @GetMapping("/export.pdf")
     @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER') or (hasRole('STUDENT') and (#mssv == null or #mssv.isBlank() or #mssv == authentication.name))")
     public ResponseEntity<byte[]> pdf(Authentication actor, @RequestParam(required = false) String mssv) {
-        return PortalResponses.privateFile(exports.exportMyExamsPdf(actor, mssv));
+        String targetMssv = mssv != null && !mssv.isBlank() ? mssv.trim() : actor.getName();
+        if (!SAFE_MSSV_PATTERN.matcher(targetMssv).matches()) {
+            throw new BusinessException("MSSV không hợp lệ");
+        }
+        return ScheduleDownloadResponses.download(service.exportMyExamSchedulePdf(targetMssv),
+                "lich-thi-ca-nhan-" + targetMssv, true);
     }
 }

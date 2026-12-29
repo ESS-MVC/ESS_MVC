@@ -5,16 +5,14 @@ import com.ess.common.exception.BusinessException;
 import com.ess.common.exception.ResourceNotFoundException;
 import com.ess.modules.student.dto.OverrideFlagRequest;
 import com.ess.modules.student.dto.StudentDTO;
-import com.ess.modules.student.dto.StudentImportResultResponse;
 import com.ess.modules.student.dto.UpdateStudentRegistrationRequest;
 import com.ess.modules.student.service.StudentFlagDetectionService;
 import com.ess.modules.student.service.StudentService;
+import com.ess.modules.student.service.impl.StudentExamScheduleVisibility;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -23,11 +21,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 @Controller
@@ -55,19 +50,7 @@ public class StudentManagementMvcController {
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             Authentication principal, Model model) {
         PeopleViews.requirePage(page, size);
-        String needle = normalize(keyword);
-        var filtered = students.getAllRegistrations().stream()
-                .filter(row -> !StringUtils.hasText(semesterId)
-                        || normalize(semesterId).equals(normalize(row.getSemesterId())))
-                .filter(row -> type == null || type == row.getEnrollmentType())
-                .filter(row -> needle.isEmpty() || contains(row.getMssv(), needle) || contains(row.getFullName(), needle)
-                        || contains(row.getClassGroup(), needle) || contains(row.getSubjectCode(), needle)
-                        || contains(row.getSubjectName(), needle) || contains(row.getFaculty(), needle))
-                .toList();
-        var pageable = PageRequest.of(page, size);
-        int from = (int) Math.min(pageable.getOffset(), filtered.size());
-        int to = (int) Math.min((long) from + size, filtered.size());
-        model.addAttribute("rows", new PageImpl<>(filtered.subList(from, to), pageable, filtered.size()));
+        model.addAttribute("rows", students.getManagementPage(keyword, semesterId, type, PageRequest.of(page, size)));
         model.addAttribute("keyword", keyword);
         model.addAttribute("semesterId", semesterId);
         model.addAttribute("type", type);
@@ -77,9 +60,13 @@ public class StudentManagementMvcController {
 
     @GetMapping("/{mssv}")
     @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER') or (hasRole('STUDENT') and #mssv == authentication.name)")
-    public String byStudent(@PathVariable("mssv") String mssv, Model model) {
+    public String byStudent(@PathVariable("mssv") String mssv, Authentication principal,
+            Model model, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
         model.addAttribute("mssv", mssv);
-        model.addAttribute("rows", students.getRegistrationsByMssv(mssv));
+        var rows = students.getRegistrationsByMssv(mssv);
+        boolean staff = PeopleViews.hasRole(principal, "ROLE_ADMIN") || PeopleViews.hasRole(principal, "ROLE_EXAM_OFFICER");
+        model.addAttribute("rows", staff ? rows : StudentExamScheduleVisibility.studentFacingRegistrations(rows));
         return "mvc/people/student-detail";
     }
 
@@ -133,39 +120,6 @@ public class StudentManagementMvcController {
     @PreAuthorize("hasRole('EXAM_OFFICER')")
     public String importForm() { return "mvc/people/student-import"; }
 
-    @PostMapping(value = "/import", params = "semesterId", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('EXAM_OFFICER')")
-    public String importBySemester(@RequestParam("file") MultipartFile file, @RequestParam String semesterId,
-            Model model, HttpServletResponse response, RedirectAttributes redirect) {
-        try {
-            String term = requireTerm(semesterId);
-            StudentImportResultResponse result = students.importStudentsFromExcel(file, term);
-            if (result.getFailedRows() == 0) {
-                redirect.addFlashAttribute("success", "Đã nhập " + result.getImportedRows() + " dòng.");
-                redirect.addAttribute("semesterId", term);
-                return "redirect:/mvc/students";
-            }
-            response.setStatus(400);
-            model.addAttribute("result", result);
-        } catch (BusinessException e) { PeopleViews.businessError(model, response, e); }
-        model.addAttribute("semesterId", semesterId);
-        return "mvc/people/student-import";
-    }
-
-    @PostMapping(value = "/import", params = "!semesterId", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('EXAM_OFFICER')")
-    public String importQuick(@RequestParam("file") MultipartFile file, Model model, HttpServletResponse response,
-            RedirectAttributes redirect) {
-        try {
-            int count = students.importStudentsFromExcel(file);
-            redirect.addFlashAttribute("success", "Đã nhập nhanh " + count + " dòng.");
-            return "redirect:/mvc/students";
-        } catch (BusinessException e) {
-            PeopleViews.businessError(model, response, e);
-            return "mvc/people/student-import";
-        }
-    }
-
     @GetMapping("/special-cases")
     public String specialCases(@RequestParam(required = false) String semesterId,
             @RequestParam(required = false) EnrollmentType type, @RequestParam(defaultValue = "0") int page,
@@ -197,8 +151,8 @@ public class StudentManagementMvcController {
             @Valid @ModelAttribute OverrideFlagRequest form, BindingResult binding, RedirectAttributes redirect) {
         String term = requireTerm(semesterId);
         if (binding.hasErrors()) throw new BusinessException("Dữ liệu phân loại đăng ký không hợp lệ.");
-        // Only the enrollment ID and explicit override fields reach the original transactional service.
-        flags.overrideFlag(id, form);
+        // Verify the selected term against the locked enrollment before any mutation.
+        flags.overrideFlag(id, term, form);
         redirect.addAttribute("semesterId", term);
         redirect.addFlashAttribute("success", "Đã lưu phân loại đăng ký.");
         return "redirect:/mvc/students/special-cases";
@@ -208,11 +162,6 @@ public class StudentManagementMvcController {
         return students.getRegistrationsByMssv(mssv).stream()
                 .filter(row -> Objects.equals(source, row.getSource()) && Objects.equals(id, row.getId()))
                 .findFirst().orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đăng ký của sinh viên."));
-    }
-
-    private static boolean contains(String value, String needle) { return normalize(value).contains(needle); }
-    private static String normalize(String value) {
-        return value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
     }
 
     private static String requireTerm(String semesterId) {

@@ -2,8 +2,11 @@ package com.ess.modules.lecturer.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /** Ca ban da khai bao cua giang vien (bang lecturer_busy_times). */
 @Entity
@@ -32,4 +35,10 @@ public class LecturerBusyTime {
 
     @Column(name = "reason", length = 255)
     private String reason;
+
+    // V7 supplies the value; never include a client timestamp in an INSERT or UPDATE.
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private LocalDateTime createdAt;
 }

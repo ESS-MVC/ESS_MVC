@@ -8,7 +8,9 @@
 <label>Ngày bắt đầu<input type="date" required th:field="*{startDate}"></label>
 <label>Ngày kết thúc<input type="date" required th:field="*{endDate}"></label>
 <label>Số phương án<input type="number" min="1" max="20" th:field="*{solutionCount}" placeholder="Mặc định hệ thống"></label>
+<label>Giám thị mỗi phòng trắc nghiệm<select th:field="*{mcqProctors}"><option value="1">1 giám thị (mặc định)</option><option value="2" th:disabled="${!sectionPolicy}">2 giám thị</option></select></label>
 </div>
+<p class="muted">Định biên trắc nghiệm được lưu theo phương án mới; không thay đổi lịch đã sinh. Tự luận, thực hành và vấn đáp vẫn đúng 2 giám thị theo quy định hiện hành.</p>
 <div class="schedule-fields">
 <label><span th:if="${sectionPolicy}">Môn thi (để trống = các môn có đăng ký đủ điều kiện trong phạm vi V2)</span><span th:unless="${sectionPolicy}">Môn thi (để trống = toàn bộ danh mục môn; cần chọn rõ môn khi còn định dạng legacy THEORY)</span><select multiple size="7" th:field="*{subjectIds}"><option th:each="s : ${subjects}" th:value="${s.id}" th:text="|${s.subjectCode} · ${s.subjectName}|"></option></select></label>
 <label>Phòng hoạt động (để trống = tất cả phòng phù hợp)<select multiple size="7" th:field="*{availableRoomIds}"><option th:each="r : ${rooms}" th:value="${r.id}" th:text="|${r.roomCode} · ${r.roomType} · ${r.capacity} chỗ|"></option></select></label>

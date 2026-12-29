@@ -21,6 +21,8 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -289,9 +291,11 @@ class ScheduleExportServiceTest {
         assertTrue(text.contains("Không có ca thi nào phù hợp"));
     }
 
-    @Test
-    void exportNonGeneralMcqWithOneProctorDoesNotShowASecondAsUnassigned() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void exportNonGeneralMcqWithOneProctorDoesNotShowASecondAsUnassigned(int policyVersion) throws Exception {
         var schedule = buildSchedule("PUBLISHED");
+        schedule.setPolicyVersion(policyVersion);
         var session = buildSampleSessions(schedule).stream().filter(exam -> exam.getId() == 101L)
                 .findFirst().orElseThrow();
         session.getSubject().setGeneral(false);
@@ -307,6 +311,44 @@ class ScheduleExportServiceTest {
             assertTrue(row.getCell(7).getStringCellValue().contains("GV001"));
             assertEquals("Không yêu cầu", row.getCell(8).getStringCellValue());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void exportMcq2ReportsActualSecondOrMissingAssignment(int assignedCount) throws Exception {
+        var schedule = buildSchedule("PUBLISHED");
+        schedule.setPolicyVersion(3);
+        var session = buildSampleSessions(schedule).stream().filter(exam -> exam.getId() == 101L)
+                .findFirst().orElseThrow();
+        session.getSubject().setExamFormat("MULTIPLE_CHOICE");
+        session.getInvigilators().forEach(i -> i.setDepartmentId(7L));
+        if (assignedCount == 1) session.getInvigilators().removeLast();
+        when(examScheduleRepository.findById(10L)).thenReturn(Optional.of(schedule));
+        when(examSessionRepository.findByExamScheduleId(10L)).thenReturn(List.of(session));
+
+        byte[] excel = scheduleExportService.exportMasterScheduleExcel(10L, new MasterScheduleExportFilter());
+        byte[] pdf = scheduleExportService.exportMasterSchedulePdf(10L, new MasterScheduleExportFilter());
+        String expected = assignedCount == 1 ? "Chưa phân công" : "GV002";
+        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(excel))) {
+            var sheet = workbook.getSheetAt(0);
+            var row = sheet.getRow(findHeaderRow(sheet).getRowNum() + 1);
+            assertTrue(row.getCell(7).getStringCellValue().contains("GV001"));
+            String second = row.getCell(8).getStringCellValue();
+            assertTrue(second.contains(expected));
+            assertNotEquals("Không yêu cầu", second);
+        }
+        assertTrue(extractPdfText(pdf).contains(expected));
+    }
+
+    @Test
+    void unsupportedSchedulePolicyCannotSilentlyExportAsMcq1() {
+        var schedule = buildSchedule("PUBLISHED");
+        schedule.setPolicyVersion(99);
+        when(examScheduleRepository.findById(10L)).thenReturn(Optional.of(schedule));
+        var ex = assertThrows(BusinessException.class,
+                () -> scheduleExportService.exportMasterScheduleExcel(10L, new MasterScheduleExportFilter()));
+        assertEquals(409, ex.getCode());
+        org.mockito.Mockito.verifyNoInteractions(examSessionRepository);
     }
 
     @Test

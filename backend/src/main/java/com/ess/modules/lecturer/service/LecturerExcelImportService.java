@@ -11,6 +11,7 @@ import com.ess.modules.auth.repository.UserRepository;
 import com.ess.modules.lecturer.dto.LecturerDTO;
 import com.ess.modules.lecturer.entity.Invigilator;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
+import com.ess.modules.room.dto.WorkbookValidation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Cell;
@@ -29,6 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -84,9 +86,43 @@ public class LecturerExcelImportService {
         );
     }
 
+    private record Candidate(String code, String name, Long faculty, Long department,
+                             String email, String phone, int quota) {
+        Invigilator entity() {
+            return Invigilator.builder().teacherCode(code).fullName(name).facultyId(faculty)
+                    .departmentId(department).email(email).phone(phone).maxDutySlots(quota)
+                    .isActive(true).build();
+        }
+    }
+
+    private record ImportPlan(WorkbookValidation validation, List<Candidate> rows) {
+        ImportPlan { rows = List.copyOf(rows); }
+    }
+
+    @Transactional(readOnly = true)
+    public WorkbookValidation previewLecturersExcel(MultipartFile file) {
+        return validateWorkbook(file).validation();
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public ExcelImportResultDTO importLecturersFromExcel(MultipartFile file) {
         lockSchedulingPolicy();
+        var plan = validateWorkbook(file); // re-read current DB and workbook after taking the gate
+        var validation = plan.validation();
+        if (!validation.clean()) {
+            triggerRollbackIfActive();
+            return ExcelImportResultDTO.builder()
+                    .totalRows(validation.totalRows()).importedRows(0).failedRows(validation.failedRows())
+                    .errors(validation.errors()).build();
+        }
+        List<Invigilator> saved = invigilatorRepository.saveAll(plan.rows().stream().map(Candidate::entity).toList());
+        provisionUsers(saved);
+        log.info("Đã import thành công {} cán bộ coi thi từ Excel", saved.size());
+        return ExcelImportResultDTO.builder().totalRows(validation.totalRows()).importedRows(saved.size())
+                .failedRows(0).errors(List.of()).build();
+    }
+
+    private ImportPlan validateWorkbook(MultipartFile file) {
         StrictExcelHelper.validateExcelFile(file);
 
         List<Invigilator> existingInvigilators = invigilatorRepository.findAll();
@@ -101,7 +137,8 @@ public class LecturerExcelImportService {
             }
         }
 
-        List<Invigilator> toSave = new ArrayList<>();
+        List<Candidate> toSave = new ArrayList<>();
+        Map<String, Integer> editableColumns = new LinkedHashMap<>();
         List<ErrorDetail> errors = new ArrayList<>();
         Set<String> fileCodes = new HashSet<>();
         Set<String> fileEmails = new HashSet<>();
@@ -115,6 +152,15 @@ public class LecturerExcelImportService {
 
             Map<String, Integer> headerMap = StrictExcelHelper.validateStrictHeaders(
                     sheet.getRow(0), REQUIRED_HEADERS, List.of(COL_DEPARTMENT_ID));
+            editableColumns.put("teacherCode", headerMap.get(COL_TEACHER_CODE));
+            editableColumns.put("fullName", headerMap.get(COL_FULL_NAME));
+            editableColumns.put("facultyId", headerMap.get(COL_FACULTY));
+            editableColumns.put("email", headerMap.get(COL_EMAIL));
+            editableColumns.put("phone", headerMap.get(COL_PHONE));
+            editableColumns.put("maxDutySlots", headerMap.get(COL_MAX_DUTY_SLOTS));
+            if (headerMap.containsKey(COL_DEPARTMENT_ID)) {
+                editableColumns.put("departmentId", headerMap.get(COL_DEPARTMENT_ID));
+            }
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
@@ -143,6 +189,13 @@ public class LecturerExcelImportService {
                 } else if (!fileCodes.add(normalizedCode)) {
                     errors.add(error(excelRow, "teacherCode", rawCode,
                             "Mã giảng viên '" + normalizedCode + "' bị trùng lặp trong file Excel"));
+                }
+
+                if (!normalizedCode.isEmpty() && userRepository != null
+                        && userRepository.findByUsername(normalizedCode)
+                                .filter(user -> !LecturerService.hasTeacherRole(user)).isPresent()) {
+                    errors.add(error(excelRow, "teacherCode", rawCode,
+                            "Mã giảng viên trùng với tài khoản không có vai trò giảng viên."));
                 }
 
                 if (rawName.isEmpty()) {
@@ -176,16 +229,8 @@ public class LecturerExcelImportService {
                 }
 
                 if (errors.size() == rowErrorsBefore) {
-                    toSave.add(Invigilator.builder()
-                            .teacherCode(normalizedCode)
-                            .fullName(rawName)
-                            .facultyId(facultyId)
-                            .departmentId(departmentId)
-                            .email(normalizedEmail)
-                            .phone(rawPhone.isEmpty() ? null : rawPhone)
-                            .maxDutySlots(quota)
-                            .isActive(true)
-                            .build());
+                    toSave.add(new Candidate(normalizedCode, rawName, facultyId, departmentId, normalizedEmail,
+                            rawPhone.isEmpty() ? null : rawPhone, quota));
                 }
             }
         } catch (BusinessException e) {
@@ -198,27 +243,7 @@ public class LecturerExcelImportService {
             throw new BusinessException("File Excel không chứa dòng dữ liệu nào");
         }
 
-        if (!errors.isEmpty()) {
-            triggerRollbackIfActive();
-            long failedRows = errors.stream().map(ErrorDetail::getRow).distinct().count();
-            return ExcelImportResultDTO.builder()
-                    .totalRows(totalRows)
-                    .importedRows(0)
-                    .failedRows((int) failedRows)
-                    .errors(errors)
-                    .build();
-        }
-
-        List<Invigilator> saved = invigilatorRepository.saveAll(toSave);
-        provisionUsers(saved);
-        log.info("Đã import thành công {} cán bộ coi thi từ Excel", saved.size());
-
-        return ExcelImportResultDTO.builder()
-                .totalRows(totalRows)
-                .importedRows(saved.size())
-                .failedRows(0)
-                .errors(List.of())
-                .build();
+        return new ImportPlan(WorkbookValidation.from(totalRows, editableColumns, errors), toSave);
     }
 
     private void provisionUsers(List<Invigilator> saved) {
@@ -230,7 +255,11 @@ public class LecturerExcelImportService {
 
         List<User> newUsers = new ArrayList<>();
         for (Invigilator inv : saved) {
-            if (!userRepository.existsByUsername(inv.getTeacherCode())) {
+            var existing = userRepository.findByUsername(inv.getTeacherCode());
+            if (existing.isPresent() && !LecturerService.hasTeacherRole(existing.get())) {
+                throw new BusinessException("Mã giảng viên trùng với tài khoản không có vai trò giảng viên.");
+            }
+            if (existing.isEmpty()) {
                 newUsers.add(User.builder()
                         .username(inv.getTeacherCode())
                         .fullName(inv.getFullName())

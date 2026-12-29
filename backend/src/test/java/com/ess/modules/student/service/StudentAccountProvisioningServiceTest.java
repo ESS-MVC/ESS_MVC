@@ -58,6 +58,17 @@ class StudentAccountProvisioningServiceTest {
     }
 
     @Test
+    void previewFindsRoleCollisionWithoutIssuingOrChangingAnyAccount() {
+        var existingStudent=User.builder().username("SV001").role(studentRole).build();
+        var existingAdmin=User.builder().username("SV002").role(new Role(1L,"ROLE_ADMIN")).build();
+        when(users.findByUsernameIn(anyCollection())).thenReturn(List.of(existingStudent,existingAdmin));
+        assertEquals(java.util.Set.of("SV002"),service.conflictingStudentCodes(List.of("sv001","sv002"," SV002 ")));
+        verify(users).findByUsernameIn(argThat(codes -> codes.size()==2 && codes.containsAll(List.of("SV001","SV002"))));
+        verify(users,never()).saveAll(any());
+        verifyNoInteractions(roles,passwords);
+    }
+
+    @Test
     void studentCodeCannotTakeOverAnotherRoleAccount() {
         when(users.findByUsernameIn(anyCollection())).thenReturn(List.of(User.builder()
                 .username("SV001").role(new Role(1L, "ROLE_ADMIN")).build()));

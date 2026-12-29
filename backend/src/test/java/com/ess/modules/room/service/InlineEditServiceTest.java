@@ -20,6 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.ess.modules.constraint.timeblock.ScheduleTimeBlockService;
 
 import java.util.Collections;
 import java.util.List;
@@ -44,10 +46,57 @@ class InlineEditServiceTest {
     @Mock
     private InvigilatorRepository invigilatorRepository;
 
+    @Mock
+    private CatalogIdentityGuard catalogIdentityGuard;
+
     @InjectMocks
     private InlineEditServiceImpl inlineEditService;
 
     private Room invalidRoom;
+
+    @Test
+    void inlineSubjectCodeChangeCannotBypassReferenceGuard() {
+        var subject=Subject.builder().id(71L).subjectCode("OLD").subjectName("Môn").defaultDuration(90).build();
+        when(subjectRepository.findById(71L)).thenReturn(Optional.of(subject));
+        doThrow(new BusinessException(409,"referenced"))
+                .when(catalogIdentityGuard).requireSubjectCodeChangeAllowed(71L,"OLD","NEW");
+        var payload=InlineEditDTO.builder().entityType("SUBJECT").entityId(71L).fieldName("subjectCode").newValue("NEW").build();
+        assertEquals(409,assertThrows(BusinessException.class, () -> inlineEditService.applyInlineEdit(payload)).getCode());
+        assertEquals("OLD",subject.getSubjectCode());
+        verify(subjectRepository,never()).save(any());
+    }
+
+    @Test
+    void storedStudentCodeCannotBypassNativeIdentityRestriction() {
+        var student = Student.builder().id(72L).studentCode("SV01").fullName("Synthetic Student").build();
+        when(studentRepository.findById(72L)).thenReturn(Optional.of(student));
+        var payload = InlineEditDTO.builder().entityType("STUDENT").entityId(72L)
+                .fieldName("studentCode").newValue("SV02").build();
+        assertEquals(409, assertThrows(BusinessException.class, () -> inlineEditService.applyInlineEdit(payload)).getCode());
+        assertEquals("SV01", student.getStudentCode());
+        verify(studentRepository, never()).save(any());
+    }
+
+    @Test
+    void storedTeacherCodeCannotBypassNativeIdentityRestriction() {
+        var teacher = Invigilator.builder().id(73L).teacherCode("GV01").fullName("Synthetic Teacher").build();
+        when(invigilatorRepository.findById(73L)).thenReturn(Optional.of(teacher));
+        var payload = InlineEditDTO.builder().entityType("INVIGILATOR").entityId(73L)
+                .fieldName("teacherCode").newValue("GV02").build();
+        assertEquals(409, assertThrows(BusinessException.class, () -> inlineEditService.applyInlineEdit(payload)).getCode());
+        assertEquals("GV01", teacher.getTeacherCode());
+        verify(invigilatorRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmationAcquiresMutationGateBeforeReadingMasterData() {
+        var gate=mock(ScheduleTimeBlockService.class);
+        ReflectionTestUtils.setField(inlineEditService,"schedulingPolicyGate",gate);
+        assertTrue(inlineEditService.confirmClean().isConfirmed());
+        var ordered=inOrder(gate,roomRepository);
+        ordered.verify(gate).lockForMutation();
+        ordered.verify(roomRepository).findAll();
+    }
 
     @BeforeEach
     void setUp() {

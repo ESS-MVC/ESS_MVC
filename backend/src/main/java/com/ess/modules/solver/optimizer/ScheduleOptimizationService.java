@@ -245,6 +245,9 @@ public class ScheduleOptimizationService implements SolverJobCommands, SolverJob
 
     private AlgorithmResultDTO runHeuristicSolver(String jobId, ScheduleRequestDTO req, long deadline) {
         requireJobBudget(deadline);
+        int mcq = ExamStaffingPolicy.normalizeMcqProctors(req.getMcqProctors());
+        if (mcq == 2 && (sectionAdapter == null || !sectionAdapter.enabled()))
+            throw new BusinessException(409, "Chế độ trắc nghiệm 2 giám thị yêu cầu chính sách Campus.");
         if (sectionAdapter != null) {
             if (!sectionAdapter.enabled()) throw new BusinessException(409, "Cần bật chính sách Campus V2 để sinh lịch mới.");
             return sectionAdapter.solve(jobId, req, deadline);

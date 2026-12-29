@@ -596,4 +596,50 @@ class ScheduleComparisonServiceImplTest {
         assertEquals(List.of(31L), service.selectOfficialSchedule(30L).getArchivedScheduleIds());
         verify(examScheduleRepository).archiveByOfficialSelection(31L);
     }
+
+    @Test
+    void compareSchedulesUsesEachSavedPolicyWithoutChangingRanking() {
+        // Same term; mode comes from persisted ExamSchedule, not from currently chosen mode or staffing count.
+        var old = ExamSchedule.builder().id(1L).academicTerm("SYNTHETIC").status("DRAFT").fitnessScore(90).policyVersion(2).build();
+        var two = ExamSchedule.builder().id(2L).academicTerm("SYNTHETIC").status("DRAFT").fitnessScore(95).policyVersion(3).build();
+        var unknown = ExamSchedule.builder().id(3L).academicTerm("SYNTHETIC").status("DRAFT").fitnessScore(80).policyVersion(4).build();
+        when(examScheduleRepository.findById(1L)).thenReturn(Optional.of(old));
+        when(examScheduleRepository.findById(2L)).thenReturn(Optional.of(two));
+        when(examScheduleRepository.findById(3L)).thenReturn(Optional.of(unknown));
+        var result = service.compareSchedules(List.of(1L,2L,3L));
+        assertEquals(2,result.getItems().get(0).getPolicyVersion());
+        assertEquals(1,result.getItems().get(0).getMcqProctors());
+        assertEquals(3,result.getItems().get(1).getPolicyVersion());
+        assertEquals(2,result.getItems().get(1).getMcqProctors());
+        assertEquals(4,result.getItems().get(2).getPolicyVersion());
+        assertNull(result.getItems().get(2).getMcqProctors());
+        assertEquals(2L,result.getRecommendedScheduleId());
+        assertEquals(2L,result.getBestFitnessScheduleId());
+        verify(examScheduleRepository,never()).saveAll(any());
+    }
+
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {2,3})
+    void campusSelectionRejectsUnknownDraftBeforeArchivingAnySibling(int unsupportedId) {
+        String term = "QA CAMPUS";
+        var selected = publicationState(2L,term,"DRAFT");
+        var sibling = publicationState(3L,term,"DRAFT");
+        var guard = mock(SectionMutationGuard.class);
+        when(guard.enabled()).thenReturn(true);
+        ReflectionTestUtils.setField(service,"sectionMutation",guard);
+        when(examScheduleRepository.lockOfficialSelectionTermKeyspace()).thenReturn(List.of(selected,sibling));
+        when(examScheduleRepository.findOfficialSelectionTermIds(2L)).thenReturn(List.of(2L,3L));
+        when(examScheduleRepository.lockPublicationState(2L)).thenReturn(Optional.of(selected));
+        when(examScheduleRepository.lockPublicationState(3L)).thenReturn(Optional.of(sibling));
+        when(examScheduleRepository.findById(2L)).thenReturn(Optional.of(ExamSchedule.builder()
+                .id(2L).academicTerm(term).status("DRAFT").policyVersion(unsupportedId==2?4:3).build()));
+        if (unsupportedId==3) when(examScheduleRepository.findById(3L)).thenReturn(Optional.of(ExamSchedule.builder()
+                .id(3L).academicTerm(term).status("DRAFT").policyVersion(4).build()));
+        var ex = assertThrows(BusinessException.class, () -> service.selectOfficialSchedule(2L));
+        assertEquals(409,ex.getCode());
+        assertTrue(ex.getMessage().contains("chưa được hỗ trợ"));
+        verify(examScheduleRepository,never()).archiveByOfficialSelection(anyLong());
+        verifyNoInteractions(examSessionRepository,auditWriter);
+    }
 }

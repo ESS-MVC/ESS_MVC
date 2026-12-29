@@ -14,6 +14,20 @@ public interface StudentRegistrationRepository extends JpaRepository<StudentRegi
 
     List<StudentRegistration> findByMssv(String mssv);
 
+    // Management list only: scalar fields avoid lazy roster/session hydration.
+    // Keep all sources/terms for the service's global merge and classification.
+    @Query("""
+            SELECT r.id, r.mssv, r.fullName, r.classGroup, r.faculty, r.major,
+                   sub.subjectCode, sub.subjectName, schedule.academicTerm, schedule.id,
+                   schedule.status, r.sbd, r.seatNumber
+            FROM StudentRegistration r
+            LEFT JOIN r.examSession session
+            LEFT JOIN session.subject sub
+            LEFT JOIN session.examSchedule schedule
+            ORDER BY r.id
+            """)
+    List<Object[]> findManagementRows();
+
     // Scalar locking current read: avoids stale managed registrations and loading peer rosters.
     @Query(value = "SELECT r.sbd FROM student_registrations r JOIN exam_sessions es ON es.id = r.exam_session_id " +
             "WHERE es.exam_schedule_id = :scheduleId AND es.id <> :excludeSessionId AND r.sbd IS NOT NULL FOR UPDATE",
