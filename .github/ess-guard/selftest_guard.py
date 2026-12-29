@@ -6,12 +6,12 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 G=ROOT/'.github/ess-guard'
 CFG=json.loads((G/'policy.json').read_text(encoding='utf-8'))
 MATRIX=list(csv.DictReader((G/'ownership.tsv').open(encoding='utf-8-sig'),delimiter='\t'))
-assert len(MATRIX)==724
+assert len(MATRIX)==742
 M={r['Tap_tin']:r for r in MATRIX}
 rows_by_owner={}
 for r in MATRIX:
     rows_by_owner.setdefault(guard.OWNERS[r['Thanh_vien_chinh']],[]).append(r['Tap_tin'])
-assert {k:len(v) for k,v in rows_by_owner.items()}=={'khoi':316,'dong':78,'duong':42,'hoang':288}
+assert {k:len(v) for k,v in rows_by_owner.items()}=={'khoi':317,'dong':86,'duong':45,'hoang':294}
 fixture_config=copy.deepcopy(CFG)
 fixture_config['members']={r:'guard-fixture-'+r for r in guard.OWNERS.values()}
 checks=[]
@@ -41,7 +41,7 @@ def eval_head(base,head,role,reviews=(),target='dev',branch=None,actor=None):
     return guard.evaluate(base,head,actor or 'guard-fixture-'+role,
         branch or CFG['branch'][role],target,True,lambda:list(reviews))
 def own(owner):
-    candidates=[p for p in rows_by_owner[owner] if p.endswith('.java') and p not in CFG['shared_regions'] and p not in CFG['always_frozen'] and not M[p]['Phoi_hop_khong_dong_so_huu'].strip()]
+    candidates=[p for p in rows_by_owner[owner] if (ROOT/p).is_file() and p.endswith('.java') and p not in CFG['shared_regions'] and p not in CFG['always_frozen'] and not M[p]['Phoi_hop_khong_dong_so_huu'].strip()]
     return candidates[0]
 dong=own('dong'); hoang=own('hoang'); duong=own('duong')
 core=next(p for p in rows_by_owner['khoi'] if '/solver/' in p and p.endswith('.java'))

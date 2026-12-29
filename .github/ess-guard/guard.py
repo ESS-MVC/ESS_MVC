@@ -25,7 +25,7 @@ def policy_from_base(base):
         p = row['Tap_tin']; owner = OWNERS.get(row['Thanh_vien_chinh'])
         if not owner or p in matrix: deny('Invalid trusted ownership row: '+p)
         matrix[p] = (owner, bool(row['Phoi_hop_khong_dong_so_huu'].strip()))
-    if len(matrix)!=724: deny('Ownership baseline must contain the verified 724 rows.')
+    if len(matrix)!=742: deny('Ownership baseline must contain the verified 742 rows.')
     if config.get('schema_version')!=1 or set(config.get('members',{}))!=set(OWNERS.values()):
         deny('Unrecognized base policy.')
     return config,matrix
