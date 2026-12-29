@@ -89,7 +89,7 @@ class SectionPlannerIndependentOracleTest {
     }
     private static List<ExamSession> plan(Case c){
         var subject=Subject.builder().id(1L).subjectCode("ORACLE").subjectName("Oracle")
-                .faculty("Chung").examFormat(c.format).responsibleDepartmentId(7L).defaultDuration(DURATION)
+                .faculty("CNTT").examFormat(c.format).responsibleDepartmentId(7L).defaultDuration(DURATION)
                 .specialRoomRequirement(practical(c)?"LAB":"NONE").build();
         var windows=c.windows.stream().map(w->new SectionCandidatePlanner.Window(DAY,w.slot,at(w.minute).toLocalTime(),90,BUFFER)).toList();
         var rooms=c.rooms.stream().map(r->Room.builder().id(r.id).roomCode("R"+r.id).roomType(r.type).capacity(r.capacity).isActive(true).build()).toList();

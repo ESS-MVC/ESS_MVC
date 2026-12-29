@@ -324,7 +324,7 @@ class DragDropCollisionPublicBoundaryTest {
     }
 
     private static Subject subject(long id, String roomRequirement) {
-        return Subject.builder().id(id).subjectCode("SYN-SUBJECT-" + id).subjectName("Synthetic theory")
+        return Subject.builder().id(id).subjectCode("SYN-SUBJECT-" + id).subjectName("Synthetic theory").faculty("CNTT")
                 .isGeneral(false).examFormat("ESSAY").specialRoomRequirement(roomRequirement).build();
     }
 

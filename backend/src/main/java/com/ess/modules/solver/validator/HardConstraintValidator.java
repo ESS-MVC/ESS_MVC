@@ -367,6 +367,13 @@ public class HardConstraintValidator {
             if (requirement.unresolved()) {
                 conflicts.add(missingHc07Data(subject, session.getId(), requirement));
             }
+            if (subject != null && SubjectPolicy.resolveResponsibleSolverFacultyId(subject) == null) {
+                conflicts.add(Conflict.builder()
+                        .conflictType(SubjectPolicy.HC06_UNRESOLVED)
+                        .sessionId1(session.getId())
+                        .description(SubjectPolicy.unresolvedFacultyMessage(subject))
+                        .isHardConstraint(true).build());
+            }
             if (subject == null || invigilators.isEmpty()) {
                 continue;
             }
@@ -378,7 +385,7 @@ public class HardConstraintValidator {
             boolean matchesFaculty = hasPair
                     ? SubjectPolicy.matchesPairFaculty(subject, first, second)
                     : SubjectPolicy.matchesResponsibleFaculty(subject, first);
-            if (!matchesFaculty) {
+            if (!matchesFaculty && SubjectPolicy.resolveResponsibleSolverFacultyId(subject) != null) {
                 boolean unverified = SubjectPolicy.isRequiredFacultyUnverified(subject, first)
                         || (hasPair && SubjectPolicy.isRequiredFacultyUnverified(subject, second));
                 String description = unverified

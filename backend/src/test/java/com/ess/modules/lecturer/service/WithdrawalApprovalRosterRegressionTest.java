@@ -112,8 +112,8 @@ class WithdrawalApprovalRosterRegressionTest {
     @Test
     void generalWrittenSingleProctorCanBeReplacedOneWay() {
         Fixture f = fixture(List.of(1L));
-        f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Pháp luật đại cương")
-                .isGeneral(true).examFormat("MULTIPLE_CHOICE").build());
+        f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Môn đại cương giả lập")
+                .isGeneral(true).faculty("CNTT").examFormat("MULTIPLE_CHOICE").build());
 
         f.service.approve(20L, 9L, "officer");
 
@@ -125,8 +125,8 @@ class WithdrawalApprovalRosterRegressionTest {
     @Test
     void historicalGeneralWrittenPairIsNotSilentlyShrunkDuringReplacement() {
         Fixture f = fixture(List.of(1L, 2L));
-        f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Pháp luật đại cương")
-                .isGeneral(true).examFormat("MULTIPLE_CHOICE").build());
+        f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Môn đại cương giả lập")
+                .isGeneral(true).faculty("CNTT").examFormat("MULTIPLE_CHOICE").build());
 
         BusinessException ex = assertThrows(BusinessException.class, () -> f.service.approve(20L, 9L, "officer"));
 
@@ -142,7 +142,7 @@ class WithdrawalApprovalRosterRegressionTest {
     private SectionMutationGuard configureMcq(Fixture f, int version) {
         f.session.getExamSchedule().setPolicyVersion(version);
         f.session.setSubject(Subject.builder().subjectCode("GENERAL").subjectName("Môn trắc nghiệm")
-                .isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(60).build());
+                .isGeneral(true).faculty("CNTT").examFormat("MULTIPLE_CHOICE").defaultDuration(60).build());
         f.session.getInvigilators().forEach(inv -> inv.setDepartmentId(9L));
         var guard = mock(SectionMutationGuard.class);
         when(guard.enabled()).thenReturn(true);
@@ -395,7 +395,7 @@ class WithdrawalApprovalRosterRegressionTest {
     private void configureTimeframe(Fixture f, boolean holiday, boolean enabled, int slotMinutes) {
         LocalDate examDate = f.session.getExamDate();
         f.session.setSubject(Subject.builder().subjectCode("THEORY120").subjectName("Môn lý thuyết")
-                .examFormat("ESSAY").defaultDuration(120).build());
+                .examFormat("ESSAY").faculty("CNTT").defaultDuration(120).build());
         // Even a stale recorded duration must not permit a slot shorter than the subject.
         f.session.setDurationMinutes(90);
         when(f.timeframes.findTopByOrderByIdDesc()).thenReturn(Optional.of(ExamTimeframeConfig.builder()
@@ -437,15 +437,15 @@ class WithdrawalApprovalRosterRegressionTest {
 
         ExamSession session = ExamSession.builder().id(100L).status("SCHEDULED")
                 .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
-                .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY"))
+                .subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("ESSAY").faculty("CNTT").build())
                 .examSchedule(ExamSchedule.builder().id(7L).status("DRAFT").isLocked(false).build())
                 .examDate(LocalDate.now().plusDays(10)).timeSlot(2)
                 .invigilators(new ArrayList<>(ids.stream()
-                        .map(id -> Invigilator.builder().id(id).departmentId(id).isActive(true).build()).toList()))
+                        .map(id -> Invigilator.builder().id(id).facultyId(1L).departmentId(id).isActive(true).build()).toList()))
                 .build();
         WithdrawRequest request = WithdrawRequest.builder().id(20L).teacherId(1L).sessionId(100L)
                 .status("PENDING").build();
-        Invigilator nominee = Invigilator.builder().id(9L).departmentId(9L).maxDutySlots(8).isActive(true).build();
+        Invigilator nominee = Invigilator.builder().id(9L).facultyId(1L).departmentId(9L).maxDutySlots(8).isActive(true).build();
 
         when(requests.findSessionIdByRequestId(20L)).thenReturn(Optional.of(100L));
         when(sessions.findScheduleIdBySessionId(100L)).thenReturn(Optional.of(7L));

@@ -72,7 +72,7 @@ class WithdrawalApprovalServiceTest {
         Invigilator busyCandidate = Invigilator.builder().id(4L).teacherCode("GV04").fullName("GV Báo Bận").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator wrongDept = Invigilator.builder().id(5L).teacherCode("GV05").fullName("GV Khác BM").facultyId(1L).departmentId(20L).maxDutySlots(8).isActive(true).build();
 
-        Subject practical = Subject.builder().id(1L).subjectCode("IT401").responsibleDepartmentId(10L).subjectName("Thực hành Java").examFormat("PRACTICAL").isGeneral(false).build();
+        Subject practical = Subject.builder().id(1L).subjectCode("IT401").responsibleDepartmentId(10L).subjectName("Thực hành Java").faculty("CNTT").examFormat("PRACTICAL").isGeneral(false).build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2).subject(practical).invigilators(new ArrayList<>(List.of(orig, Invigilator.builder()
                         .id(9901L).facultyId(orig.getFacultyId()).departmentId(orig.getDepartmentId()).isActive(true).build()))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L).status("PENDING").reason("Ốm đột xuất").build();
@@ -454,10 +454,10 @@ class WithdrawalApprovalServiceTest {
     void approvePerformsAcidSwapAndLogsAudit() {
         Invigilator orig = Invigilator.builder().id(1L).fullName("GV Gốc").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator rep = Invigilator.builder().id(2L).fullName("GV Thay Thế").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
-        Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
+        Invigilator stays = Invigilator.builder().id(3L).facultyId(1L).departmentId(30L).isActive(true).build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
                 .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
-                .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).invigilators(new ArrayList<>(List.of(orig, stays))).build();
+                .subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("ESSAY").faculty("CNTT").build()).invigilators(new ArrayList<>(List.of(orig, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
                 .status("PENDING").proposedSubstituteId(2L)
                 .peerConfirmedAt(LocalDateTime.of(2026, 12, 21, 12, 0)).build();
@@ -531,11 +531,11 @@ class WithdrawalApprovalServiceTest {
 
     @Test
     void onlyConfirmedNomineeIsSuggestedAndLegacyNomineeHasNoSuggestions() {
-        var original = Invigilator.builder().id(1L).departmentId(10L).isActive(true).build();
-        var nominee = Invigilator.builder().id(2L).departmentId(20L).isActive(true).build();
-        var other = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
+        var original = Invigilator.builder().id(1L).facultyId(1L).departmentId(10L).isActive(true).build();
+        var nominee = Invigilator.builder().id(2L).facultyId(1L).departmentId(20L).isActive(true).build();
+        var other = Invigilator.builder().id(3L).facultyId(1L).departmentId(30L).isActive(true).build();
         var session = ExamSession.builder().id(100L)
-                .subject(WithdrawalServiceTestFixture.writtenSubject("MULTIPLE_CHOICE"))
+                .subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("MULTIPLE_CHOICE").faculty("CNTT").build())
                 .invigilators(List.of(original)).build();
         var request = WithdrawRequest.builder().id(10L).teacherId(1L).sessionId(100L)
                 .status("PENDING").proposedSubstituteId(2L).build();
@@ -602,12 +602,12 @@ class WithdrawalApprovalServiceTest {
 
     @Test
     void confirmedEligibleNomineeReplacesOnlyTheRequestingInvigilator() {
-        Invigilator leaves = Invigilator.builder().id(1L).departmentId(10L).build();
-        Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).build();
-        Invigilator nominee = Invigilator.builder().id(2L).departmentId(20L).maxDutySlots(8).isActive(true).build();
+        Invigilator leaves = Invigilator.builder().id(1L).facultyId(1L).departmentId(10L).build();
+        Invigilator stays = Invigilator.builder().id(3L).facultyId(1L).departmentId(30L).build();
+        Invigilator nominee = Invigilator.builder().id(2L).facultyId(1L).departmentId(20L).maxDutySlots(8).isActive(true).build();
         ExamSession session = ExamSession.builder().id(100L).examDate(examDate).timeSlot(2)
                 .room(Room.builder().id(1L).roomCode("SYN-R1").roomType("STANDARD").capacity(40).build())
-                .subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY"))
+                .subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("ESSAY").faculty("CNTT").build())
                 .invigilators(new ArrayList<>(List.of(leaves, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(20L).teacherId(1L).sessionId(100L)
                 .status("PENDING").proposedSubstituteId(2L)
@@ -688,7 +688,7 @@ class WithdrawalApprovalServiceTest {
         ExamSchedule currentSchedule = ExamSchedule.builder().id(88L).academicTerm("2026.2").status("DRAFT").build();
         Invigilator orig = Invigilator.builder().id(1L).teacherCode("GV01").fullName("GV Gốc").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
         Invigilator candidate = Invigilator.builder().id(2L).teacherCode("GV02").fullName("GV Hợp lệ").facultyId(1L).departmentId(10L).maxDutySlots(8).isActive(true).build();
-        ExamSession session = ExamSession.builder().id(200L).examSchedule(currentSchedule).examDate(examDate).timeSlot(2).subject(WithdrawalServiceTestFixture.writtenSubject("MULTIPLE_CHOICE")).invigilators(new ArrayList<>(List.of(orig))).build();
+        ExamSession session = ExamSession.builder().id(200L).examSchedule(currentSchedule).examDate(examDate).timeSlot(2).subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("MULTIPLE_CHOICE").faculty("CNTT").build()).invigilators(new ArrayList<>(List.of(orig))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(20L).teacherId(1L).sessionId(200L).status("PENDING").build();
 
         when(withdrawRequestRepository.findById(20L)).thenReturn(Optional.of(req));

@@ -8,6 +8,7 @@ import com.ess.modules.constraint.timeblock.ScheduleTimeBlockService;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.lecturer.repository.LecturerBusyTimeRepository;
 import com.ess.modules.lecturer.service.ExamBusyTimeSnapshot;
+import com.ess.modules.lecturer.service.SubjectPolicy;
 import com.ess.modules.room.repository.RoomRepository;
 import com.ess.modules.schedule.dto.ScheduleRequestDTO;
 import com.ess.modules.schedule.entity.*;
@@ -88,6 +89,11 @@ public class SectionAwarePlanningService {
     private Optional<Candidate> planInternal(ScheduleRequestDTO request, int variant, Runnable budget, boolean guided) {
         int policyVersion = ExamStaffingPolicy.policyVersionForMcq(request.getMcqProctors());
         var demands=demand(request);
+        for (var demand : demands) {
+            var subject = demand.subject();
+            if (SubjectPolicy.resolveResponsibleSolverFacultyId(subject) == null)
+                throw SectionDemandCompiler.bad(SubjectPolicy.unresolvedFacultyMessage(subject));
+        }
         var timeframe=timeframes.findTopByOrderByIdDesc().orElseThrow(()->SectionDemandCompiler.bad("V2 cần khung giờ thi thực tế."));
         if (request.getStartDate()==null || request.getEndDate()==null
                 || !timeframePolicy.validateDateRange(request.getStartDate(),request.getEndDate(),timeframe).isEmpty())

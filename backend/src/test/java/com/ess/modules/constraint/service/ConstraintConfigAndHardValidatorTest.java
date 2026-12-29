@@ -250,7 +250,7 @@ class ConstraintConfigAndHardValidatorTest {
     void hc06FacultyMismatchFails() {
         Invigilator inv1 = Invigilator.builder().id(1L).fullName("GV CNTT").facultyId(1L).maxDutySlots(8).build();
         Invigilator inv2 = Invigilator.builder().id(2L).fullName("GV Kinh tế").facultyId(2L).maxDutySlots(8).build();
-        Subject subj = Subject.builder().id(1L).subjectCode("IT301").subjectName("Cơ sở dữ liệu").isGeneral(false).examFormat("ESSAY").specialRoomRequirement("NONE").build();
+        Subject subj = Subject.builder().id(1L).subjectCode("IT301").subjectName("Cơ sở dữ liệu").faculty("CNTT").isGeneral(false).examFormat("ESSAY").specialRoomRequirement("NONE").build();
         ExamSession s = ExamSession.builder().id(1L).examDate(examDate).timeSlot(1).room(buildRoom(1L, "A101", 40, "THEORY")).subject(subj).invigilators(List.of(inv1, inv2)).registrations(List.of()).build();
 
         List<Conflict> conflicts = validator.validateAll9HardConstraints(List.of(s), List.of(), true);
@@ -285,8 +285,8 @@ class ConstraintConfigAndHardValidatorTest {
     }
 
     @Test
-    @DisplayName("ESS-178: HC-06 ngoại lệ Toán Cao Cấp/Tiếng Anh 1; môn đại cương khác vẫn bỏ qua ràng buộc khoa")
-    void hc06GeneralExceptionsAndOtherGeneralSubjectsSkipped() {
+    @DisplayName("ESS-178: HC-06 khoa chỉ định Toán Cao Cấp/Tiếng Anh 1 và đúng khoa môn đại cương khác")
+    void hc06NamedSrsMappingsAndOrdinaryGeneralSubjectsRequireOwner() {
         Invigilator math = Invigilator.builder().id(1L).fullName("GV Toán").facultyId(2L).departmentId(10L).maxDutySlots(8).build();
         Invigilator econ = Invigilator.builder().id(2L).fullName("GV KT").facultyId(3L).departmentId(20L).maxDutySlots(8).build();
         Subject toan = Subject.builder().id(1L).subjectCode("MATH101").subjectName("Toán Cao Cấp")
@@ -310,12 +310,15 @@ class ConstraintConfigAndHardValidatorTest {
         Invigilator law1 = Invigilator.builder().id(5L).fullName("GV Pháp luật 1").facultyId(1L).departmentId(10L).maxDutySlots(8).build();
         Invigilator law2 = Invigilator.builder().id(6L).fullName("GV Kinh tế 2").facultyId(3L).departmentId(20L).maxDutySlots(8).build();
         Subject law = Subject.builder().id(3L).subjectCode("LAW101").subjectName("Pháp luật đại cương")
-                .isGeneral(true).examFormat("ESSAY").specialRoomRequirement("NONE").build();
+                .faculty("CNTT").isGeneral(true).examFormat("ESSAY").specialRoomRequirement("NONE").build();
         ExamSession lawSession = ExamSession.builder().id(3L).examDate(examDate).timeSlot(1)
                 .room(buildRoom(3L, "A103", 40, "THEORY")).subject(law)
                 .invigilators(List.of(law1, law2)).registrations(List.of()).build();
         List<Conflict> lawConflicts = validator.validateAll9HardConstraints(List.of(lawSession), List.of(), true);
-        assertTrue(lawConflicts.stream().noneMatch(c -> "HC06_FACULTY_MISMATCH".equals(c.getConflictType())));
+        assertTrue(lawConflicts.stream().anyMatch(c -> "HC06_FACULTY_MISMATCH".equals(c.getConflictType())));
+        law2.setFacultyId(1L);
+        assertTrue(validator.validateAll9HardConstraints(List.of(lawSession), List.of(), true).stream()
+                .noneMatch(c -> "HC06_FACULTY_MISMATCH".equals(c.getConflictType())));
     }
 
     @Test

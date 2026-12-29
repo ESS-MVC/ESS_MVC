@@ -53,8 +53,8 @@ class SolverSubjectDurationRegressionTest {
         lenient().when(rooms.findAll()).thenReturn(List.of(
                 Room.builder().id(1L).roomCode("R01").roomType("STANDARD").capacity(25).isActive(true).build()));
         lenient().when(invigilators.findAll()).thenReturn(List.of(
-                Invigilator.builder().id(1L).teacherCode("GT01").departmentId(10L).maxDutySlots(2).isActive(true).build(),
-                Invigilator.builder().id(2L).teacherCode("GT02").departmentId(20L).maxDutySlots(2).isActive(true).build()));
+                Invigilator.builder().id(1L).teacherCode("GT01").facultyId(1L).departmentId(10L).maxDutySlots(2).isActive(true).build(),
+                Invigilator.builder().id(2L).teacherCode("GT02").facultyId(1L).departmentId(20L).maxDutySlots(2).isActive(true).build()));
     }
 
     private void allowScheduleSave() {
@@ -165,7 +165,7 @@ class SolverSubjectDurationRegressionTest {
 
     private void defineSubject(int duration) {
         when(subjects.findAll()).thenReturn(List.of(Subject.builder().id(1L).subjectCode("DURATION57")
-                .subjectName("Synthetic fixture only").examFormat("ESSAY").faculty("FIT")
+                .subjectName("Synthetic fixture only").examFormat("ESSAY").faculty("CNTT")
                 .defaultDuration(duration).expectedStudents(4).build()));
     }
 

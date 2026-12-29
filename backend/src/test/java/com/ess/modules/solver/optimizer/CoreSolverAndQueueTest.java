@@ -78,8 +78,8 @@ class CoreSolverAndQueueTest {
     @DisplayName("ESS-187: Core Solver xếp lịch thật vào DB thỏa 0 vi phạm HC-01..HC-09")
     void heuristicSolverGeneratesZeroHardViolationSchedule() {
         List<Subject> subjects = List.of(
-                Subject.builder().id(1L).subjectCode("GEN101").subjectName("Triết học").isGeneral(true).examFormat("MULTIPLE_CHOICE").specialRoomRequirement("NONE").expectedStudents(35).defaultDuration(90).build(),
-                Subject.builder().id(2L).subjectCode("IT201").responsibleDepartmentId(1L).subjectName("Thực hành Java").isGeneral(false).examFormat("PRACTICAL").specialRoomRequirement("LAB").expectedStudents(30).defaultDuration(90).build()
+                Subject.builder().id(1L).subjectCode("GEN101").subjectName("Môn đại cương QA").faculty("CNTT").isGeneral(true).examFormat("MULTIPLE_CHOICE").specialRoomRequirement("NONE").expectedStudents(35).defaultDuration(90).build(),
+                Subject.builder().id(2L).subjectCode("IT201").responsibleDepartmentId(1L).subjectName("Thực hành Java").faculty("CNTT").isGeneral(false).examFormat("PRACTICAL").specialRoomRequirement("LAB").expectedStudents(30).defaultDuration(90).build()
         );
         List<Room> rooms = List.of(
                 Room.builder().id(1L).roomCode("A101").capacity(45).roomType("STANDARD").isActive(true).build(),
@@ -204,11 +204,11 @@ class CoreSolverAndQueueTest {
     @DisplayName("ESS-187: Solver né đúng ca bận của giảng viên từ bảng lecturer_busy_times")
     void heuristicSolverRespectsLecturerBusyTimeFromDb() {
         LocalDate d1 = LocalDate.of(2026, 12, 10);
-        Subject subj = Subject.builder().id(1L).subjectCode("IT101").subjectName("Toán rời rạc").isGeneral(false).examFormat("ESSAY").specialRoomRequirement("NONE").expectedStudents(30).defaultDuration(90).build();
+        Subject subj = Subject.builder().id(1L).subjectCode("IT101").subjectName("Toán rời rạc").faculty("CNTT").isGeneral(false).examFormat("ESSAY").specialRoomRequirement("NONE").expectedStudents(30).defaultDuration(90).build();
         Room room = Room.builder().id(1L).roomCode("A101").capacity(40).roomType("STANDARD").isActive(true).build();
         List<Invigilator> invs = List.of(
-                Invigilator.builder().id(1L).fullName("GV 1").maxDutySlots(8).isActive(true).departmentId(1L).build(),
-                Invigilator.builder().id(2L).fullName("GV 2").maxDutySlots(8).isActive(true).departmentId(2L).build()
+                Invigilator.builder().id(1L).fullName("GV 1").facultyId(1L).maxDutySlots(8).isActive(true).departmentId(1L).build(),
+                Invigilator.builder().id(2L).fullName("GV 2").facultyId(1L).maxDutySlots(8).isActive(true).departmentId(2L).build()
         );
         LecturerBusyTime busy = LecturerBusyTime.builder().id(1L).teacherId(1L).busyDate(d1).busySlot(1).reason("Bận ca 1").build();
 

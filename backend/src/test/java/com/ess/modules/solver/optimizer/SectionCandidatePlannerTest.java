@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SectionCandidatePlannerTest {
     private final LocalDate day=LocalDate.of(2027,1,6);
     private final Subject java=Subject.builder().id(1L).subjectCode("JAVA").subjectName("Java")
-            .faculty("Chung").examFormat("COMPUTER_PRACTICE").responsibleDepartmentId(7L).defaultDuration(60).build();
+            .faculty("CNTT").examFormat("COMPUTER_PRACTICE").responsibleDepartmentId(7L).defaultDuration(60).build();
     private final Hc07DepartmentPolicy.Requirement hc07=new Hc07DepartmentPolicy.Requirement(
             Hc07DepartmentPolicy.Rule.RESPONSIBLE_DEPARTMENT,7L);
     private final ExamSchedule schedule=ExamSchedule.builder().academicTerm("HK1").policyVersion(2).build();
@@ -100,7 +100,7 @@ class SectionCandidatePlannerTest {
     }
     @Test void writtenSubjectSkipsWholeWindowWhenLastStudentAlreadyBooked() {
         var essay=Subject.builder().id(2L).subjectCode("ESSAY").subjectName("Essay")
-            .faculty("Chung").examFormat("ESSAY").defaultDuration(60).build();
+            .faculty("CNTT").examFormat("ESSAY").defaultDuration(60).build();
         var roster=List.of(student("S1"),student("S2"),student("S3"));
         var section=new SectionSnapshot(9L,"HK1",2L,"ESSAY9",1L,1L,true,Set.of(),Set.of("S1","S2","S3"));
         var demand=new SectionDemandCompiler.Demand(section,essay,roster,Set.of());
@@ -119,7 +119,7 @@ class SectionCandidatePlannerTest {
     }
 
     @Test void campusMcqPrefersComputerButFallsBackWhenOccupied() {
-        var subject=Subject.builder().id(2L).subjectCode("MCQ").subjectName("MCQ").faculty("Chung")
+        var subject=Subject.builder().id(2L).subjectCode("MCQ").subjectName("MCQ").faculty("CNTT")
             .examFormat("MULTIPLE_CHOICE").defaultDuration(60).build();
         var demand=new SectionDemandCompiler.Demand(new SectionSnapshot(8L,"HK1",2L,"MCQ8",1L,1L,true,Set.of(),Set.of("S1")),subject,List.of(student("S1")),Set.of());
         var standard=Room.builder().id(20L).roomCode("LT").capacity(80).roomType("STANDARD").isActive(true).build();
@@ -143,7 +143,7 @@ class SectionCandidatePlannerTest {
 
     private Subject written(String format) {
         return Subject.builder().id(2L).subjectCode("WRITTEN").subjectName("Written")
-                .faculty("Chung").examFormat(format).defaultDuration(60).build();
+                .faculty("CNTT").examFormat(format).defaultDuration(60).build();
     }
 
     private SectionDemandCompiler.Demand writtenDemand(Subject subject, long id, long faculty, int count) {

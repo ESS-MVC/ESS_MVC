@@ -178,7 +178,7 @@ class AgreedSchedulingRuleBoundariesTest {
 
         var schedule = ExamSchedule.builder().id(3L).status("DRAFT").build();
         var room = room("STANDARD", 100);
-        var subject = Subject.builder().id(4L).subjectCode("SYN-LENGTH").subjectName("Synthetic exam")
+        var subject = Subject.builder().id(4L).subjectCode("SYN-LENGTH").subjectName("Synthetic exam").faculty("CNTT")
                 .examFormat("ESSAY").defaultDuration(120).build();
         var exam = ExamSession.builder().id(7L).examSchedule(schedule).examDate(MONDAY).timeSlot(1)
                 .durationMinutes(120).subject(subject).room(room)

@@ -323,6 +323,9 @@ public class WithdrawalApprovalService {
             Invigilator candidate,
             Hc07DepartmentPolicy.Requirement requirement
     ) {
+        if (SubjectPolicy.resolveResponsibleSolverFacultyId(subject) == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), SubjectPolicy.unresolvedFacultyMessage(subject));
+        }
         if (SubjectPolicy.isRequiredFacultyUnverified(subject, candidate)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
                     "[HC-06] Chưa xác minh được Khoa của một giám thị cho môn '" + subject.getSubjectName() + "'.");

@@ -48,6 +48,7 @@ public class ReplacementCandidateService {
         Invigilator current = invigilatorRepository.findByTeacherCode(DutyFormats.normalizeCode(teacherCode))
                 .orElse(null);
         ExamSession session = sessionId != null ? examSessionRepository.findById(sessionId).orElse(null) : null;
+        if (sessionId != null && (session == null || current == null)) return List.of();
         if (!WithdrawalSectionPolicy.mayWithdraw(session, current != null ? current.getId() : null, sectionMutation)) return List.of();
         Long scheduleId = session != null && session.getExamSchedule() != null
                 ? session.getExamSchedule().getId()
@@ -56,12 +57,8 @@ public class ReplacementCandidateService {
         return invigilatorRepository.findAll().stream()
                 .filter(Invigilator::isActive)
                 .filter(i -> current == null || !Objects.equals(i.getId(), current.getId()))
-                // Khi chưa xác định GV gốc (code không tồn tại), chỉ lọc khả năng;
-                // HC-06/HC-07 được kiểm tra chặt khi có original (confirmPeerSwap/approve).
-                .filter(i -> session == null
-                        || (current == null ? isAvailableForSession(i, session, null)
-                                && matchesResponsibleDepartment(session, i, null)
-                                : isEligibleForSession(i, session, current)))
+                // A targeted replacement must identify the original member and its prospective roster.
+                .filter(i -> session == null || (current != null && isEligibleForSession(i, session, current)))
                 .map(i -> EligibleReplacementOptionDTO.builder()
                         .id(i.getId())
                         .teacherCode(i.getTeacherCode())
@@ -209,7 +206,10 @@ public class ReplacementCandidateService {
             return false;
         }
         return SubjectPolicy.matchesFacultyForSubject(session.getSubject(), candidate, original)
-                && matchesResponsibleDepartment(session, candidate, leavingInvigilatorId);
+                && matchesResponsibleDepartment(session, candidate, leavingInvigilatorId)
+                && session.getInvigilators().stream()
+                    .filter(peer -> !Objects.equals(peer.getId(), leavingInvigilatorId))
+                    .allMatch(peer -> SubjectPolicy.matchesResponsibleFaculty(session.getSubject(), peer));
     }
 
     private boolean matchesResponsibleDepartment(ExamSession session, Invigilator candidate, Long leavingId) {

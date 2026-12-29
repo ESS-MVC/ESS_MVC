@@ -538,7 +538,7 @@ class InvigilatorDutyServiceBranchTest {
         Invigilator partner = teacher(7L, "GV007", "G", 1L, 10L, 8, true);
         ExamSession session = ExamSession.builder().id(88L).examDate(LocalDate.of(2026, 12, 25)).timeSlot(1)
                 .examSchedule(ExamSchedule.builder().id(7L).build())
-                .subject(Subject.builder().id(1L).subjectCode("SYN-HC07-BRANCH").responsibleDepartmentId(10L).subjectName("Thực hành mạng").examFormat("COMPUTER_PRACTICE").isGeneral(false).build())
+                .subject(Subject.builder().id(1L).subjectCode("SYN-HC07-BRANCH").responsibleDepartmentId(10L).subjectName("Thực hành mạng").faculty("CNTT").examFormat("COMPUTER_PRACTICE").isGeneral(false).build())
                 .invigilators(new ArrayList<>(List.of(original, partner))).build();
         when(withdrawRequestRepository.findById(1L)).thenReturn(Optional.of(
                 WithdrawRequest.builder().id(1L).teacherId(1L).sessionId(88L).build()));
@@ -577,9 +577,8 @@ class InvigilatorDutyServiceBranchTest {
         when(withdrawRequestRepository.findById(1L)).thenReturn(Optional.of(
                 WithdrawRequest.builder().id(1L).teacherId(6L).sessionId(88L).build()));
         List<EligibleReplacementOptionDTO> general = service.getEligibleReplacements(1L);
-        // Môn chung ORAL không ràng buộc khoa, nhưng danh mục kiểm thử chỉ định bộ môn 10;
-        // GV002 (bộ môn 20) bị loại, GV004 (bộ môn 10) được giữ.
-        assertEquals(List.of(3L, 4L), general.stream().map(EligibleReplacementOptionDTO::getId).toList());
+        // Môn ORAL đại cương vẫn yêu cầu đúng khoa CNTT và bộ môn 10; GV004 sai khoa bị loại.
+        assertEquals(List.of(3L), general.stream().map(EligibleReplacementOptionDTO::getId).toList());
     }
 
     @Test
@@ -612,7 +611,7 @@ class InvigilatorDutyServiceBranchTest {
         ExamSession session = ExamSession.builder().id(88L).examDate(LocalDate.of(2026, 12, 25)).timeSlot(1)
                 .room(Room.builder().id(1L).roomCode("B101").roomType("STANDARD").capacity(40).build())
                 .subject(Subject.builder().subjectCode("SYN-MINIMAL-ESSAY").subjectName("Synthetic written exam")
-                        .examFormat("ESSAY").isGeneral(true).build())
+                        .examFormat("ESSAY").isGeneral(true).faculty("CNTT").build())
                 .invigilators(new ArrayList<>(List.of(teacher(1L, "GV001", "A", 1L, 10L, 8, true),
                         teacher(3L, "GV003", "C", 1L, 20L, 8, true)))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(50L).teacherId(1L).sessionId(88L).status("PENDING").build();
@@ -687,7 +686,7 @@ class InvigilatorDutyServiceBranchTest {
         assertEquals(400, assertThrows(BusinessException.class,
                 () -> service.approveWithdrawRequest(50L, 2L, "x")).getCode());
 
-        // Môn đại cương và original khoa/BM null: bỏ qua lọc
+        // Môn đại cương: không suy khoa từ người xin rút thiếu dữ liệu; dùng khoa CNTT đã khai báo.
         session.getSubject().setGeneral(true);
         session.getRoom().setRoomType(RoomType.LAB.name());
         replacement.setDepartmentId(stays.getDepartmentId());

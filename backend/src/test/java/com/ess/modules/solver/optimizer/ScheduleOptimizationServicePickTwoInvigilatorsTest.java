@@ -79,12 +79,12 @@ class ScheduleOptimizationServicePickTwoInvigilatorsTest {
     }
 
     @Test
-    @DisplayName("Môn đại cương trắc nghiệm chọn 1 GV không giới hạn khoa nếu không có ngoại lệ HC-06")
-    void pickTwoInvigilators_GeneralSubjectSkipsFacultyAndDepartment() {
+    @DisplayName("Môn đại cương trắc nghiệm chọn 1 GV thuộc đúng khoa phụ trách")
+    void pickTwoInvigilators_GeneralSubjectRequiresOwner() {
         Subject subject = Subject.builder()
                 .id(2L)
                 .subjectName("Pháp luật đại cương")
-                .faculty("Chung")
+                .faculty("Kinh tế & Kế toán")
                 .examFormat("MULTIPLE_CHOICE")
                 .isGeneral(true)
                 .build();
@@ -93,7 +93,9 @@ class ScheduleOptimizationServicePickTwoInvigilatorsTest {
                 List.of(invigilator(1L, 1L, 10L), invigilator(2L, 3L, 20L),
                         invigilator(3L, 1L, 10L), invigilator(4L, 3L, 20L)));
 
-        assertThat(picked).extracting(Invigilator::getId).containsExactly(1L);
+        assertThat(picked).extracting(Invigilator::getId).containsExactly(2L);
+        subject.setFaculty("Chung");
+        assertThat(pick(subject, List.of(invigilator(1L, 1L, 10L)))).isEmpty();
     }
 
     @Test
@@ -119,15 +121,17 @@ class ScheduleOptimizationServicePickTwoInvigilatorsTest {
         Subject subject = Subject.builder()
                 .id(5L).subjectCode("SYN-GEN-ORAL").responsibleDepartmentId(10L)
                 .subjectName("Đại cương thực hành")
-                .faculty("Chung")
+                .faculty("CNTT")
                 .examFormat("ORAL")
                 .isGeneral(true)
                 .build();
 
         List<Invigilator> picked = pick(subject,
-                List.of(invigilator(1L, 1L, 10L), invigilator(2L, 3L, 20L)));
+                List.of(invigilator(1L, 1L, 10L), invigilator(2L, 1L, 20L)));
 
         assertThat(picked).isEmpty();
+        assertThat(pick(subject, List.of(invigilator(1L, 1L, 10L), invigilator(3L, 1L, 10L))))
+                .extracting(Invigilator::getId).containsExactly(1L, 3L);
     }
 
     @Test
@@ -202,32 +206,40 @@ class ScheduleOptimizationServicePickTwoInvigilatorsTest {
     }
 
     @Test
-    void essayTeamsStillRespectPairFacultyWhenTheSubjectFacultyIsUnknown() {
+    void essayTeamsNeverInferOwnerFromPairFacultyAndStillSupportKnownOwners() {
         var essay = Subject.builder().examFormat("ESSAY").faculty("Synthetic unmapped").build();
         var requirement = new Hc07DepartmentPolicy().resolve(essay);
         var itA = invigilator(1, 1L, 10L);
         var econB = invigilator(2, 3L, 20L);
         var itC = invigilator(3, 1L, 30L);
         var econC = invigilator(4, 3L, 30L);
+        var roster = List.of(itA, econB, itC, econC);
         assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement,
-                List.of(itA, econB, itC, econC), 2, () -> {}))
-                .containsExactly(List.of(itA, itC), List.of(econB, econC));
+                roster, 2, () -> {})).isEmpty();
+        essay.setFaculty("CNTT");
+        assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement,
+                roster, 1, () -> {})).containsExactly(List.of(itA, itC));
+        assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement,
+                roster, 2, () -> {})).isEmpty();
+        essay.setFaculty("Kinh tế & Kế toán");
+        assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement,
+                roster, 1, () -> {})).containsExactly(List.of(econB, econC));
     }
 
     @Test
     void fourteenEssayRoomsProveInfeasibleQuicklyWhenFacultySplitsTheLastPair() {
-        var essay = Subject.builder().examFormat("ESSAY").isGeneral(false).faculty("Synthetic unmapped").build();
+        var essay = Subject.builder().examFormat("ESSAY").isGeneral(false).faculty("CNTT").build();
         var requirement = new Hc07DepartmentPolicy().resolve(essay);
         var roster = new ArrayList<Invigilator>();
         for (long i = 1; i <= 26; i++) roster.add(invigilator(i, 1L, i <= 13 ? 10L : 20L));
-        roster.add(invigilator(27, 2L, 30L));
+        roster.add(invigilator(27, 1L, 30L));
         roster.add(invigilator(28, 3L, 40L));
         assertThat(requirement.availableProctors(roster)).isEqualTo(28);
         assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
                 assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement, roster, 14, () -> {})).isEmpty());
-        // Replacing the 28th candidate with one in the 27th candidate's faculty
+        // Replacing the 28th candidate with one in the subject's faculty
         // creates a feasible later slot; no pairing may be lost because the prior slot is impossible.
-        roster.set(27, invigilator(29, 2L, 40L));
+        roster.set(27, invigilator(29, 1L, 40L));
         assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
                 assertThat(ScheduleOptimizationService.pickEssayRoomTeams(essay, requirement, roster, 14, () -> {})).hasSize(14));
     }

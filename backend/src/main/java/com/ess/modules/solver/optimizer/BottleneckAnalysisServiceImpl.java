@@ -102,7 +102,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
         Map<String, Integer> eligibleCountsBySubject = loadEligibleEnrollmentCounts(academicTerm);
 
         return runAnalysis(activeRooms, targetSubjects, activeInvigilators, allBusyTimes, scopedSessions,
-                startDate, endDate, eligibleCountsBySubject);
+                startDate, endDate, eligibleCountsBySubject, mcq, true);
     }
 
     @Override
@@ -128,7 +128,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                 scheduleSessions,
                 schedule.getStartDate(),
                 schedule.getEndDate(),
-                eligibleCountsBySubject
+                eligibleCountsBySubject,
+                schedule.getPolicyVersion() == ExamStaffingPolicy.CAMPUS_TWO_MCQ_POLICY ? 2 : 1,
+                false
         );
     }
 
@@ -185,7 +187,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
             List<ExamSession> sessions,
             LocalDate startDate,
             LocalDate endDate,
-            Map<String, Integer> eligibleCountsBySubject
+            Map<String, Integer> eligibleCountsBySubject,
+            int mcqProctors,
+            boolean admission
     ) {
         List<BottleneckItemDTO> items = new ArrayList<>();
         // Historical room types are still visible in catalog/history, but their
@@ -273,7 +277,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                         .recommendation(ExamStaffingPolicy.SELECT_EXPLICIT_FORMAT)
                         .targetRoute("/dashboard/subjects").build());
             }
-            int proctorsPerRoom = ExamStaffingPolicy.requiredProctors(subject);
+            int proctorsPerRoom = ExamStaffingPolicy.requiredProctors(subject, mcqProctors);
             String subjKey = subject.getSubjectCode() != null
                     ? subject.getSubjectCode().trim().toUpperCase(Locale.ROOT) : "";
             Integer eligibleCount = eligibleCountsBySubject != null ? eligibleCountsBySubject.get(subjKey) : null;
@@ -462,6 +466,16 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                         .build());
             }
 
+            boolean facultyKnown = SubjectPolicy.resolveResponsibleSolverFacultyId(subject) != null;
+            if (demand > 0 && !facultyKnown) {
+                items.add(BottleneckItemDTO.builder()
+                        .severity(admission ? SEVERITY_ERROR : SEVERITY_WARNING)
+                        .category(SubjectPolicy.HC06_UNRESOLVED)
+                        .subjectCode(subject.getSubjectCode()).subjectName(subject.getSubjectName())
+                        .message(SubjectPolicy.unresolvedFacultyMessage(subject))
+                        .recommendation("Cập nhật Khoa phụ trách theo dữ liệu chính thức.")
+                        .targetRoute("/dashboard/subjects").build());
+            }
             if (demand > 0) {
                 int roomSessions = minimumRoomSessionsForDemand(descendingRooms, roomNeed, demand, staffingShiftLimit);
                 if (roomSessions == 0) {
@@ -474,7 +488,10 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                 int requiredProctorsInSlot = roomsInBusiestSlot * proctorsPerRoom;
                 totalRequiredProctorSlots += roomSessions * proctorsPerRoom;
 
-                int availableForHc07 = requirement.applies() && !requirement.unresolved()
+                int facultyEligible = (int) activeInvigilators.stream()
+                        .filter(invigilator -> SubjectPolicy.matchesResponsibleFaculty(subject, invigilator))
+                        .map(Invigilator::getId).filter(java.util.Objects::nonNull).distinct().count();
+                int availableForHc07 = !requirement.unresolved()
                         ? requirement.availableProctors(activeInvigilators.stream()
                                 .filter(invigilator -> SubjectPolicy.matchesResponsibleFaculty(subject, invigilator)).toList())
                         : 0;
@@ -495,7 +512,18 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                                     + " giảng viên coi thi hoặc giảm số phòng thi đồng thời (HC-04).")
                             .targetRoute("/dashboard/lecturers")
                             .build());
-                } else if (requirement.applies() && !requirement.unresolved()
+                } else if (facultyKnown && facultyEligible < requiredProctorsInSlot) {
+                    int deficit = requiredProctorsInSlot - facultyEligible;
+                    items.add(BottleneckItemDTO.builder()
+                            .severity(admission ? SEVERITY_ERROR : SEVERITY_WARNING)
+                            .category("PROCTOR").subjectCode(subject.getSubjectCode()).subjectName(subject.getSubjectName())
+                            .deficitCount(deficit).deficitUnit("giám thị đúng khoa")
+                            .slotLabel("Khoa phụ trách (HC-06)")
+                            .message("[HC-06] Cần " + requiredProctorsInSlot + " giám thị đúng khoa, hiện có "
+                                    + facultyEligible + ", thiếu " + deficit + ".")
+                            .recommendation("Bổ sung giám thị thuộc đúng Khoa phụ trách.")
+                            .targetRoute("/dashboard/lecturers").build());
+                } else if (facultyKnown && requirement.applies() && !requirement.unresolved()
                         && availableForHc07 < requiredProctorsInSlot) {
                     int deficit = requiredProctorsInSlot - availableForHc07;
                     items.add(BottleneckItemDTO.builder()

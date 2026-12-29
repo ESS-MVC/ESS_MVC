@@ -71,15 +71,18 @@ class Hc06SubjectFacultyParityTest {
     }
 
     @Test
-    void noResponsibleFacultyIsStillHandledByTheExistingUnresolvedSubjectFallback() {
+    void noResponsibleFacultyFailsClosedWithoutInferringOwnership() {
         var validator = new HardConstraintValidator();
         var theory = Subject.builder().subjectCode("SYN-UNRESOLVED").subjectName("Synthetic course")
                 .faculty("Chung").isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(90).build();
         var session = session(theory, UNKNOWN);
-        assertTrue(validator.validateAll9HardConstraints(List.of(session), List.of(), true).isEmpty());
+        assertEquals(List.of("HC06_FACULTY_UNRESOLVED"),
+                types(validator.validateAll9HardConstraints(List.of(session), List.of(), true)));
         var solver = new ScheduleOptimizationService(null, null, null, null, null, validator, null);
-        assertEquals(List.of(3L), solver.pickInvigilators(theory, List.of(UNKNOWN, CORRECT_ONE),
-                DAY, 1, Set.of(), List.of(), Map.of(), Set.of()).stream().map(Invigilator::getId).toList());
+        assertTrue(solver.pickInvigilators(theory, List.of(UNKNOWN, CORRECT_ONE),
+                DAY, 1, Set.of(), List.of(), Map.of(), Set.of()).isEmpty());
+        assertEquals(List.of("HC06_FACULTY_UNRESOLVED"),
+                types(validator.validateDragDrop(session, DAY, 1, ROOM, List.of())));
     }
 
     private static Invigilator proctor(Long id, Long facultyId) {
@@ -94,4 +97,42 @@ class Hc06SubjectFacultyParityTest {
     private static List<String> types(List<Conflict> conflicts) {
         return conflicts.stream().map(Conflict::getConflictType).toList();
     }
+
+    @Test
+    void ordinaryGeneralUsesSubjectFacultyNotOrganizingFacultyInEveryMode() {
+        var ordinary = Subject.builder().subjectCode("SYN-GENERAL").subjectName("Synthetic general")
+                .faculty("Ngoại ngữ").isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(90).build();
+        var validator = new HardConstraintValidator();
+        var one = session(ordinary, WRONG);
+        one.setOrganizingFacultyIdSnapshot(1L);
+        assertTrue(types(validator.validateAll9HardConstraints(List.of(one), List.of(), true)).contains(HC06));
+        assertTrue(validator.validateAll9HardConstraints(List.of(session(ordinary, CORRECT_ONE)), List.of(), true).isEmpty());
+
+        var two = session(ordinary, CORRECT_ONE, WRONG);
+        two.setExamSchedule(com.ess.modules.schedule.entity.ExamSchedule.builder().policyVersion(3).build());
+        assertTrue(types(validator.validateAll9HardConstraints(List.of(two), List.of(), true)).contains(HC06));
+        two.setInvigilators(List.of(CORRECT_ONE, CORRECT_TWO));
+        assertFalse(types(validator.validateAll9HardConstraints(List.of(two), List.of(), true)).contains(HC06));
+
+        var solver = new ScheduleOptimizationService(null, null, null, null, null, validator, null);
+        assertEquals(List.of(CORRECT_ONE.getId()), solver.pickInvigilators(ordinary,
+                List.of(WRONG, CORRECT_ONE), DAY, 1, Set.of(), List.of(), Map.of(), Set.of())
+                .stream().map(Invigilator::getId).toList());
+    }
+
+    @Test
+    void replacementSuggestionCannotKeepWrongFacultyPeerInEssayRoster() {
+        var ordinary = Subject.builder().subjectCode("SYN-ESSAY").subjectName("Synthetic general")
+                .faculty("Ngoại ngữ").isGeneral(true).examFormat("ESSAY").defaultDuration(90).build();
+        var original = Invigilator.builder().id(10L).facultyId(5L).departmentId(10L).isActive(true).build();
+        var wrongPeer = Invigilator.builder().id(11L).facultyId(1L).departmentId(20L).isActive(true).build();
+        var correctPeer = Invigilator.builder().id(12L).facultyId(5L).departmentId(20L).isActive(true).build();
+        var candidate = Invigilator.builder().id(13L).facultyId(5L).departmentId(10L).isActive(true).build();
+        var service = new ReplacementCandidateService(mock(InvigilatorRepository.class),
+                mock(ExamSessionRepository.class), mock(WithdrawRequestRepository.class),
+                mock(LecturerBusyTimeRepository.class), new FacultyNameResolver(mock(FacultyRepository.class)));
+        assertFalse(service.isEligibleForSession(candidate, session(ordinary, original, wrongPeer), original));
+        assertTrue(service.isEligibleForSession(candidate, session(ordinary, original, correctPeer), original));
+    }
+
 }

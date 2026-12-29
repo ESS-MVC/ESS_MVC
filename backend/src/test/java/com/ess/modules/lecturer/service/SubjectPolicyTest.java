@@ -118,8 +118,8 @@ class SubjectPolicyTest {
     }
 
     @Test
-    @DisplayName("HC-06: known subjects need two verified faculty IDs; unresolved subject fallback unchanged")
-    void matchesPairAllowsMissingFacultyIdsLikeLegacyDev() {
+    @DisplayName("HC-06: known subjects need verified faculty IDs; unknown subject ownership is rejected")
+    void matchesPairRejectsMissingOrUnknownFacultyIds() {
         Subject practice = Subject.builder()
                 .subjectName("Thực hành mạng")
                 .examFormat("COMPUTER_PRACTICE")
@@ -138,7 +138,9 @@ class SubjectPolicyTest {
         assertFalse(SubjectPolicy.matchesPair(practice, missingFaculty, first));
         assertFalse(SubjectPolicy.matchesPair(practice, first, wrongFaculty));
         assertTrue(SubjectPolicy.matchesPair(practice, first, verified));
-        assertTrue(SubjectPolicy.matchesPairFaculty(noResponsibleFaculty, first, missingFaculty));
+        assertFalse(SubjectPolicy.matchesPairFaculty(noResponsibleFaculty, first, missingFaculty));
+        assertFalse(SubjectPolicy.matchesPairFaculty(noResponsibleFaculty, first, verified));
+        assertFalse(SubjectPolicy.matchesFacultyForSubject(noResponsibleFaculty, verified, first));
     }
 
     @Test
@@ -153,4 +155,42 @@ class SubjectPolicyTest {
                 SubjectPolicy.resolveSubjectSolverFacultyId("Toán"));
         assertEquals(6L, SubjectPolicy.resolveSubjectSolverFacultyId("Triết học"));
     }
+
+    @Test
+    void ordinaryGeneralAndNamedSrsMappingsUseVerifiedOwnerOnly() {
+        Subject ordinary = Subject.builder().subjectName("General synthetic").isGeneral(true)
+                .faculty("CNTT").examFormat("MULTIPLE_CHOICE").build();
+        assertEquals(1L, SubjectPolicy.resolveResponsibleV23FacultyId(ordinary));
+        assertEquals(1L, SubjectPolicy.resolveResponsibleSolverFacultyId(ordinary));
+        Invigilator it = Invigilator.builder().id(1L).facultyId(1L).build();
+        Invigilator english = Invigilator.builder().id(2L).facultyId(5L).build();
+        assertTrue(SubjectPolicy.matchesResponsibleFaculty(ordinary, it));
+        assertFalse(SubjectPolicy.matchesResponsibleFaculty(ordinary, english));
+        assertFalse(SubjectPolicy.matchesFacultyForSubject(ordinary, english, english));
+
+        ordinary.setFaculty("Chung");
+        assertFalse(SubjectPolicy.matchesResponsibleFaculty(ordinary, it));
+        ordinary.setFaculty(null);
+        assertFalse(SubjectPolicy.matchesResponsibleFaculty(ordinary, it));
+        ordinary.setFaculty("Khoa không tồn tại");
+        assertNull(SubjectPolicy.resolveResponsibleSolverFacultyId(ordinary));
+        ordinary.setSubjectName("Tiếng Anh 1");
+        assertEquals(5L, SubjectPolicy.resolveResponsibleV23FacultyId(ordinary));
+        assertTrue(SubjectPolicy.matchesResponsibleFaculty(ordinary, english));
+        ordinary.setSubjectName("Toán cao cấp");
+        assertEquals(4L, SubjectPolicy.resolveResponsibleSolverFacultyId(ordinary));
+    }
+
+    @Test
+    void malformedNumericCatalogIdCannotAliasAValidFaculty() {
+        assertNull(SubjectPolicy.toSolverFacultyId(4294967297L));
+        assertNull(SubjectPolicy.toSolverFacultyId(Long.MAX_VALUE));
+        assertNull(SubjectPolicy.toSolverFacultyId(0L));
+        assertNull(SubjectPolicy.resolveV23FacultyIdFromText("4294967297"));
+        assertNull(SubjectPolicy.resolveV23FacultyIdFromText("9223372036854775808"));
+        Subject ordinary = Subject.builder().subjectName("General synthetic").faculty("CNTT").isGeneral(true).build();
+        assertFalse(SubjectPolicy.matchesResponsibleFaculty(ordinary,
+                Invigilator.builder().id(99L).facultyId(4294967297L).build()));
+    }
+
 }

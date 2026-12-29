@@ -43,6 +43,13 @@ public class SectionAwarePreflight {
                 &&(requested.isEmpty()||requested.contains(r.getId()))).toList();
         for(var d:demands) {
             var s=d.subject();
+            if (SubjectPolicy.resolveResponsibleSolverFacultyId(s) == null) {
+                var unresolved = error(s.getSubjectCode(), SubjectPolicy.HC06_UNRESOLVED,
+                        SubjectPolicy.unresolvedFacultyMessage(s), "/dashboard/subjects");
+                unresolved.setSubjectName(s.getSubjectName());
+                alerts.add(unresolved);
+                continue;
+            }
             var req=hard.resolveHc07Requirements(List.of(s)).getOrDefault(s,Hc07DepartmentPolicy.NOT_APPLICABLE);
             if(ExamStaffingPolicy.hasUnspecifiedFormat(s)||req.unresolved()) {
                 alerts.add(error(s.getSubjectCode(),"EXAM_FORMAT_OR_DEPARTMENT","Thiếu hình thức hoặc bộ môn phụ trách.","/dashboard/subjects"));

@@ -250,7 +250,7 @@ class ScheduleOptimizationQueueBoundaryTest {
     void durableSolverRequiresEveryExplicitSubjectAtAllocation(int remaining) throws Exception {
         durableQueue(true);
         when(preflight.analyzeBottlenecks(any())).thenReturn(List.of());
-        var second = Subject.builder().id(22L).subjectCode("SECOND").subjectName("Synthetic second course")
+        var second = Subject.builder().id(22L).subjectCode("SECOND").subjectName("Synthetic second course").faculty("CNTT")
                 .isGeneral(true).examFormat("MULTIPLE_CHOICE").expectedStudents(2).defaultDuration(90).build();
         var both = List.of(course(), second);
         when(subjects.findAll()).thenReturn(both, both.subList(0, remaining));
@@ -294,7 +294,7 @@ class ScheduleOptimizationQueueBoundaryTest {
         // Both subjects survive admission. This witness targets actual room/slot contention,
         // not an early bottleneck response or a missing catalog entry.
         when(preflight.analyzeBottlenecks(any())).thenReturn(List.of());
-        var second = Subject.builder().id(22L).subjectCode("SECOND").subjectName("Synthetic second course")
+        var second = Subject.builder().id(22L).subjectCode("SECOND").subjectName("Synthetic second course").faculty("CNTT")
                 .isGeneral(true).examFormat("MULTIPLE_CHOICE").expectedStudents(2).defaultDuration(90).build();
         when(subjects.findAll()).thenReturn(List.of(course(), second));
         when(rooms.findAll()).thenReturn(List.of(room()));
@@ -489,7 +489,7 @@ class ScheduleOptimizationQueueBoundaryTest {
     }
 
     private Subject course() {
-        return Subject.builder().id(21L).subjectCode("COURSE").subjectName("Synthetic course").isGeneral(true)
+        return Subject.builder().id(21L).subjectCode("COURSE").subjectName("Synthetic course").faculty("CNTT").isGeneral(true)
                 .examFormat("MULTIPLE_CHOICE").specialRoomRequirement("NONE").expectedStudents(2).defaultDuration(90).build();
     }
 

@@ -229,12 +229,14 @@ class PublicationOwnScheduleDateRangeTest {
             when(schedules.lockPublicationState(SCHEDULE_ID)).thenReturn(Optional.of(state));
             when(schedules.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
             when(schedules.save(schedule)).thenReturn(schedule);
+            var baseInstructor = instructor(71);
+            baseInstructor.setFacultyId(1L);
             exam = ExamSession.builder().id(1L).examSchedule(schedule)
-                    .subject(Subject.builder().id(8L).subjectCode("SYN-QA").subjectName("Synthetic theory")
+                    .subject(Subject.builder().id(8L).subjectCode("SYN-QA").subjectName("Synthetic theory").faculty("CNTT")
                             .isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(90).build())
                     .room(Room.builder().id(12L).roomCode("SYN-LH").roomType("STANDARD").capacity(25).build())
                     .examDate(examDate).timeSlot(1).durationMinutes(90)
-                    .invigilators(List.of(instructor(71))).build();
+                    .invigilators(List.of(baseInstructor)).build();
             when(sessions.findByExamScheduleId(SCHEDULE_ID)).thenReturn(List.of(exam));
         }
 

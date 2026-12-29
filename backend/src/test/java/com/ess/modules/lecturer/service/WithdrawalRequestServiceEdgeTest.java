@@ -363,21 +363,24 @@ class WithdrawalRequestServiceEdgeTest {
 
     @Test
     @DisplayName("ESS-56: gợi ý đổi ca cho môn đại cương cho phép khác khoa và dùng định mức toàn cục khi chưa có lịch")
-    void getSwapCandidates_GeneralSubjectAllowsOtherFaculty_AndGlobalDutyCount() {
+    void getSwapCandidates_GeneralSubjectRequiresOwner_AndGlobalDutyCount() {
         Invigilator current = inv(1L, "GV001", "TS. A", 1L, 10L, 8);
         Invigilator otherFaculty = inv(2L, "GV002", "ThS. B", 2L, 20L, 8);
+        Invigilator correctFaculty = inv(3L, "GV003", "ThS. C", 1L, 20L, 8);
         ExamSession examSession = session(88L, null, 1, current);
         examSession.setExamSchedule(null);
         examSession.getSubject().setGeneral(true);
         when(invigilatorRepository.findByTeacherCode("GV001")).thenReturn(Optional.of(current));
         when(examSessionRepository.findById(88L)).thenReturn(Optional.of(examSession));
-        when(invigilatorRepository.findAll()).thenReturn(List.of(current, otherFaculty));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(current, otherFaculty, correctFaculty));
         when(examSessionRepository.countByInvigilatorId(2L)).thenReturn(3L);
-        when(facultyNameResolver.resolve(2L)).thenReturn("Toán & Thống kê");
+        when(examSessionRepository.countByInvigilatorId(3L)).thenReturn(3L);
+        when(facultyNameResolver.resolve(1L)).thenReturn("CNTT");
 
         List<EligibleReplacementOptionDTO> result = service.getSwapCandidates("GV001", 88L);
         assertEquals(1, result.size());
-        assertEquals("Toán & Thống kê", result.get(0).getFacultyName());
+        assertEquals(3L, result.get(0).getId());
+        assertEquals("CNTT", result.get(0).getFacultyName());
         assertEquals(3, result.get(0).getCurrentDutyCount());
     }
 
@@ -389,13 +392,9 @@ class WithdrawalRequestServiceEdgeTest {
                 lecturerBusyTimeRepository, examTimeframeConfigRepository, facultyNameResolver);
         when(invigilatorRepository.findByTeacherCode("GV404")).thenReturn(Optional.empty());
         when(examSessionRepository.findById(999L)).thenReturn(Optional.empty());
-        Invigilator active = inv(2L, "GV002", "ThS. B", 2L, 20L, 8);
-        when(invigilatorRepository.findAll()).thenReturn(List.of(active));
-        when(examSessionRepository.countByInvigilatorId(2L)).thenReturn(1L);
 
         List<EligibleReplacementOptionDTO> all = noFacultyService.getSwapCandidates("GV404", 999L);
-        assertEquals(1, all.size());
-        assertNull(all.get(0).getFacultyName());
+        assertTrue(all.isEmpty());
 
         Invigilator current = inv(1L, "GV001", "TS. A", 1L, 10L, 8);
         Invigilator busy = inv(3L, "GV003", "ThS. C", 1L, 10L, 8);
@@ -589,20 +588,15 @@ class WithdrawalRequestServiceEdgeTest {
     }
 
     @Test
-    @DisplayName("ESS-56: gợi ý đổi ca bỏ lọc bộ môn khi GV hiện tại không xác định")
-    void getSwapCandidates_UnknownTeacherWithSession_SkipsSubjectPolicy() {
-        Invigilator candidate = inv(2L, "GV002", "ThS. B", 2L, 20L, 8);
+    @DisplayName("ESS-56: từ chối gợi ý đổi ca khi GV hiện tại không xác định")
+    void getSwapCandidates_UnknownTeacherWithSession_RejectsUnsupportedTarget() {
         ExamSession examSession = session(88L, LocalDate.of(2026, 12, 25), 1, inv(1L, "GV001", "Assigned original", 1L, 10L, 8));
         when(invigilatorRepository.findByTeacherCode("GV404")).thenReturn(Optional.empty());
         when(examSessionRepository.findById(88L)).thenReturn(Optional.of(examSession));
-        when(invigilatorRepository.findAll()).thenReturn(List.of(candidate));
-        when(examSessionRepository.countByExamScheduleIdAndInvigilatorId(7L, 2L)).thenReturn(1L);
-        when(examSessionRepository.findByInvigilatorId(2L)).thenReturn(List.of());
-        when(facultyNameResolver.resolve(2L)).thenReturn("Toán & Thống kê");
 
         List<EligibleReplacementOptionDTO> result =
                 service.getSwapCandidates("GV404", 88L);
-        assertEquals(1, result.size());
+        assertTrue(result.isEmpty());
     }
 
     private static final class LectureStub {

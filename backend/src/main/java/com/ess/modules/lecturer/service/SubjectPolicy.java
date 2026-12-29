@@ -163,21 +163,7 @@ public final class SubjectPolicy {
     }
 
     public static boolean matchesPairFaculty(Subject subject, Invigilator first, Invigilator second) {
-        if (subject == null) {
-            return true;
-        }
-        Long expectedFacultyId = resolveResponsibleSolverFacultyId(subject);
-        Long firstFacultyId = first != null ? toSolverFacultyId(first.getFacultyId()) : null;
-        Long secondFacultyId = second != null ? toSolverFacultyId(second.getFacultyId()) : null;
-        if (expectedFacultyId != null) {
-            // HC-06: both proctors need an actual verified faculty where the subject owner is known.
-            return Objects.equals(firstFacultyId, expectedFacultyId)
-                    && Objects.equals(secondFacultyId, expectedFacultyId);
-        }
-        if (subject.isGeneral() || isPracticalOrOral(subject)) {
-            return true; // Unchanged legacy behavior when the subject's faculty cannot be determined.
-        }
-        return firstFacultyId == null || secondFacultyId == null || Objects.equals(firstFacultyId, secondFacultyId);
+        return matchesResponsibleFaculty(subject, first) && matchesResponsibleFaculty(subject, second);
     }
 
     /** Equality between assigned proctors only. This does not verify the subject's responsible department. */
@@ -208,17 +194,13 @@ public final class SubjectPolicy {
      * không dùng 4 cho nhóm Vật lý/Sư phạm để tránh va chạm với Toán V23 2 -> Solver 4.
      */
     public static Long toSolverFacultyId(Long v23FacultyId) {
-        if (v23FacultyId == null) {
-            return null;
-        }
-        return switch (v23FacultyId.intValue()) {
-            case 1 -> 1L;
-            case 2 -> 4L;
-            case 3 -> 2L;
-            case 4 -> 5L;
-            case 5 -> 3L;
-            default -> v23FacultyId;
-        };
+        if (Objects.equals(v23FacultyId, 1L)) return 1L;
+        if (Objects.equals(v23FacultyId, 2L)) return 4L;
+        if (Objects.equals(v23FacultyId, 3L)) return 2L;
+        if (Objects.equals(v23FacultyId, 4L)) return 5L;
+        if (Objects.equals(v23FacultyId, 5L)) return 3L;
+        if (Objects.equals(v23FacultyId, 6L) || Objects.equals(v23FacultyId, 7L)) return v23FacultyId;
+        return null; // No narrowing or aliasing of unknown catalog IDs.
     }
 
     /**
@@ -232,8 +214,12 @@ public final class SubjectPolicy {
         }
         String trimmed = raw.trim();
         if (DIGITS.matcher(trimmed).matches()) {
-            long numeric = Long.parseLong(trimmed);
-            return (numeric >= 1 && numeric <= 5) ? numeric : null;
+            try {
+                long numeric = Long.parseLong(trimmed);
+                return (numeric >= 1 && numeric <= 5) ? numeric : null;
+            } catch (NumberFormatException outOfRange) {
+                return null;
+            }
         }
 
         String canonical = canonicalize(raw);
@@ -356,8 +342,8 @@ public final class SubjectPolicy {
     }
 
     /**
-     * Khoa phụ trách môn theo V23. Môn đại cương không giới hạn Khoa, trừ 2 ngoại lệ SRS:
-     * "Tiếng Anh 1" → Ngoại ngữ (5) và "Toán cao cấp" → Toán & Thống kê (2).
+     * Khoa phụ trách môn theo V23, kể cả môn đại cương (HC-06).
+     * SRS chỉ định Tiếng Anh 1 thuộc Ngoại ngữ (5), Toán cao cấp thuộc Toán (2).
      */
     public static Long resolveResponsibleV23FacultyId(Subject subject) {
         if (subject == null) {
@@ -369,9 +355,6 @@ public final class SubjectPolicy {
         }
         if (containsAnyPhrase(name, "toan cao cap")) {
             return 2L;
-        }
-        if (subject.isGeneral()) {
-            return null;
         }
         return resolveV23FacultyIdFromText(subject.getFaculty());
     }
@@ -390,53 +373,30 @@ public final class SubjectPolicy {
         if (containsAnyPhrase(name, "toan cao cap")) {
             return 4L; // Toán V23 2 → Solver 4
         }
-        if (subject.isGeneral()) {
-            return null;
-        }
         return resolveSubjectSolverFacultyId(subject.getFaculty());
     }
 
     public static boolean isRequiredFacultyUnverified(Subject subject, Invigilator invigilator) {
         return resolveResponsibleSolverFacultyId(subject) != null
-                && (invigilator == null || invigilator.getFacultyId() == null);
+                && (invigilator == null || toSolverFacultyId(invigilator.getFacultyId()) == null);
     }
 
     public static boolean matchesResponsibleFaculty(Subject subject, Invigilator invigilator) {
         Long expected = resolveResponsibleSolverFacultyId(subject);
-        if (expected == null) {
-            return true;
-        }
-        if (invigilator == null) {
-            return false;
-        }
-        return Objects.equals(toSolverFacultyId(invigilator.getFacultyId()), expected);
+        return expected != null && invigilator != null
+                && Objects.equals(toSolverFacultyId(invigilator.getFacultyId()), expected);
     }
 
-    /**
-     * Kiểm tra Khoa của giảng viên thay thế theo HC-06.
-     * Ưu tiên Khoa phụ trách được suy ra từ môn học; nếu môn chuyên ngành thiếu dữ liệu Khoa
-     * thì quy về Khoa của giảng viên gốc để không nới lỏng điều kiện.
-     */
+    public static final String HC06_UNRESOLVED = "HC06_FACULTY_UNRESOLVED";
+
+    public static String unresolvedFacultyMessage(Subject subject) {
+        return "[HC-06] Môn '" + subject.getSubjectCode()
+                + "' chưa xác định Khoa phụ trách; cập nhật danh mục môn trước khi xếp hoặc điều chỉnh lịch.";
+    }
+
+    /** A replacement must match the subject owner, never infer it from the original proctor. */
     public static boolean matchesFacultyForSubject(Subject subject, Invigilator candidate, Invigilator fallbackOriginal) {
-        if (subject == null) {
-            return true;
-        }
-        Long expected = resolveResponsibleSolverFacultyId(subject);
-        if (expected != null) {
-            return matchesResponsibleFaculty(subject, candidate);
-        }
-        if (subject.isGeneral()) {
-            return true;
-        }
-        if (candidate == null) {
-            return false;
-        }
-        if (fallbackOriginal == null || fallbackOriginal.getFacultyId() == null) {
-            return true;
-        }
-        return Objects.equals(
-                toSolverFacultyId(fallbackOriginal.getFacultyId()),
-                toSolverFacultyId(candidate.getFacultyId()));
+        return matchesResponsibleFaculty(subject, candidate);
     }
 
     /**

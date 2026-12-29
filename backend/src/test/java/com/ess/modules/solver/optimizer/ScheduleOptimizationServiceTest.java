@@ -223,12 +223,12 @@ class ScheduleOptimizationServiceTest {
 
     private void seedFeasibleResources() {
         when(subjectRepository.findAll()).thenReturn(List.of(Subject.builder().id(1L).subjectCode("SYN-COURSE")
-                .subjectName("Synthetic course").isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(60).expectedStudents(4).build()));
+                .subjectName("Synthetic course").faculty("CNTT").isGeneral(true).examFormat("MULTIPLE_CHOICE").defaultDuration(60).expectedStudents(4).build()));
         when(roomRepository.findAll()).thenReturn(List.of(Room.builder().id(1L).roomCode("SYN-ROOM")
                 .roomType("STANDARD").capacity(20).isActive(true).build()));
         when(invigilatorRepository.findAll()).thenReturn(List.of(
-                Invigilator.builder().id(1L).maxDutySlots(2).isActive(true).build(),
-                Invigilator.builder().id(2L).maxDutySlots(2).isActive(true).build()));
+                Invigilator.builder().id(1L).facultyId(1L).maxDutySlots(2).isActive(true).build(),
+                Invigilator.builder().id(2L).facultyId(1L).maxDutySlots(2).isActive(true).build()));
         when(examScheduleRepository.save(any(ExamSchedule.class))).thenAnswer(invocation -> {
             ExamSchedule schedule = invocation.getArgument(0);
             schedule.setId(101L);

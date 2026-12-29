@@ -66,7 +66,7 @@ class HardConstraintValidatorTest {
         itSubject = Subject.builder()
                 .id(2L)
                 .subjectCode("IT_LAB").responsibleDepartmentId(71L)
-                .subjectName("Thực hành Tin học")
+                .subjectName("Thực hành Tin học").faculty("CNTT")
                 .isGeneral(false)
                 .build();
     }
@@ -401,10 +401,10 @@ class HardConstraintValidatorTest {
     @Test
     void dragProjectionKeepsSavedMcqStaffingAndActualDuration() {
         LocalDate date = LocalDate.of(2027, 1, 4);
-        var subject = Subject.builder().id(80L).subjectCode("MCQ90")
+        var subject = Subject.builder().id(80L).subjectCode("MCQ90").faculty("CNTT")
                 .examFormat("MULTIPLE_CHOICE").isGeneral(true).defaultDuration(90).build();
-        var first = Invigilator.builder().id(201L).departmentId(9L).isActive(true).build();
-        var second = Invigilator.builder().id(202L).departmentId(9L).isActive(true).build();
+        var first = Invigilator.builder().id(201L).facultyId(1L).departmentId(9L).isActive(true).build();
+        var second = Invigilator.builder().id(202L).facultyId(1L).departmentId(9L).isActive(true).build();
         for (int version : new int[]{1, 2, 3}) {
             var schedule = com.ess.modules.schedule.entity.ExamSchedule.builder().id(7L).policyVersion(version).build();
             var row = ExamSession.builder().id(81L).examSchedule(schedule).subject(subject)

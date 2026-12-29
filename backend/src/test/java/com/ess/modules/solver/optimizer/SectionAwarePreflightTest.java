@@ -21,7 +21,7 @@ class SectionAwarePreflightTest {
         var planning = mock(SectionAwarePlanningService.class);
         var hard = mock(HardConstraintValidator.class);
         var request = ScheduleRequestDTO.builder().academicTerm("2028-2029_HK1").build();
-        var subject = Subject.builder().id(1L).subjectCode("CS01").subjectName("Tin học").examFormat("ESSAY")
+        var subject = Subject.builder().id(1L).subjectCode("CS01").subjectName("Tin học").faculty("CNTT").examFormat("ESSAY")
                 .specialRoomRequirement("NONE").build();
         var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), 1L, "LHP-01", 1L, 1, true,
                 Set.of(), Set.of("1", "2", "3"));
@@ -60,7 +60,7 @@ class SectionAwarePreflightTest {
         var teachers = mock(InvigilatorRepository.class);
         var rooms = mock(RoomRepository.class);
         var request = ScheduleRequestDTO.builder().academicTerm("QA-MCQ").build();
-        var subject = Subject.builder().id(21L).subjectCode("QA-MCQ").subjectName("QA MCQ")
+        var subject = Subject.builder().id(21L).subjectCode("QA-MCQ").subjectName("QA MCQ").isGeneral(true)
                 .faculty("CNTT").examFormat("MULTIPLE_CHOICE").defaultDuration(90).build();
         var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), subject.getId(), "LHP-MCQ", 1L, 1,
                 true, Set.of(), Set.of("S1"));
@@ -101,4 +101,25 @@ class SectionAwarePreflightTest {
         }
         verifyNoInteractions(planning, teachers, rooms, hard);
     }
+
+    @Test void unresolvedFacultyIsActionableEvenWhenOrganizingFacultyAndStaffExist() {
+        var planning = mock(SectionAwarePlanningService.class);
+        var hard = mock(HardConstraintValidator.class);
+        var request = ScheduleRequestDTO.builder().academicTerm("QA-HC06").organizingFacultyId(1L).build();
+        var subject = Subject.builder().id(41L).subjectCode("QA-UNRESOLVED").subjectName("Unknown general")
+                .faculty("Chung").isGeneral(true).examFormat("MULTIPLE_CHOICE").build();
+        var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), 41L, "LHP-01", 1L, 1, true,
+                Set.of(), Set.of("1"));
+        when(planning.demand(request)).thenReturn(List.of(new SectionDemandCompiler.Demand(snapshot, subject,
+                List.of(Student.builder().studentCode("1").build()), Set.of())));
+        var alerts = new SectionAwarePreflight(planning, mock(InvigilatorRepository.class),
+                mock(RoomRepository.class), hard).inspect(request);
+        assertEquals(1, alerts.size());
+        assertEquals("HC06_FACULTY_UNRESOLVED", alerts.getFirst().getCategory());
+        assertEquals("ERROR", alerts.getFirst().getSeverity());
+        assertEquals("QA-UNRESOLVED", alerts.getFirst().getSubjectCode());
+        assertEquals("/dashboard/subjects", alerts.getFirst().getTargetRoute());
+        verifyNoInteractions(hard);
+    }
+
 }

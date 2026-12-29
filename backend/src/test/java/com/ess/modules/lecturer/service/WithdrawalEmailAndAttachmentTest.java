@@ -116,10 +116,10 @@ class WithdrawalEmailAndAttachmentTest {
     @DisplayName("ESS-58 Email: Approve gửi email xác nhận cho cả 2 giảng viên (GV gốc và GV thay thế)")
     void approveSendsEmailToBothInvigilators() {
         ExamSchedule sched = ExamSchedule.builder().id(1L).academicTerm("HK1_2026").build();
-        Invigilator orig = Invigilator.builder().id(1L).departmentId(10L).fullName("Nguyễn Văn A").email("gva@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
-        Invigilator rep = Invigilator.builder().id(2L).departmentId(20L).fullName("Trần Thị B").email("gvb@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
-        Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
-        ExamSession session = ExamSession.builder().id(10L).examSchedule(sched).examDate(LocalDate.of(2026, 12, 31)).timeSlot(1).subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).room(com.ess.modules.room.entity.Room.builder().id(1L).roomType("STANDARD").capacity(60).isActive(true).build()).invigilators(new ArrayList<>(List.of(orig, stays))).build();
+        Invigilator orig = Invigilator.builder().id(1L).facultyId(1L).departmentId(10L).fullName("Nguyễn Văn A").email("gva@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
+        Invigilator rep = Invigilator.builder().id(2L).facultyId(1L).departmentId(20L).fullName("Trần Thị B").email("gvb@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
+        Invigilator stays = Invigilator.builder().id(3L).facultyId(1L).departmentId(30L).isActive(true).build();
+        ExamSession session = ExamSession.builder().id(10L).examSchedule(sched).examDate(LocalDate.of(2026, 12, 31)).timeSlot(1).subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("ESSAY").faculty("CNTT").build()).room(com.ess.modules.room.entity.Room.builder().id(1L).roomType("STANDARD").capacity(60).isActive(true).build()).invigilators(new ArrayList<>(List.of(orig, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(50L).teacherId(1L).sessionId(10L).status("PENDING").build();
 
         when(withdrawRequestRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(req));
@@ -164,10 +164,10 @@ class WithdrawalEmailAndAttachmentTest {
     @DisplayName("ESS-58 Email: Lỗi SMTP KHÔNG làm rollback giao dịch hoán đổi ACID")
     void smtpFailureDoesNotRollbackSwapTransaction() {
         ExamSchedule sched = ExamSchedule.builder().id(1L).academicTerm("HK1_2026").build();
-        Invigilator orig = Invigilator.builder().id(1L).departmentId(10L).fullName("GV A").email("gva@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
-        Invigilator rep = Invigilator.builder().id(2L).departmentId(20L).fullName("GV B").email("gvb@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
-        Invigilator stays = Invigilator.builder().id(3L).departmentId(30L).isActive(true).build();
-        ExamSession session = ExamSession.builder().id(10L).examSchedule(sched).examDate(LocalDate.of(2026, 12, 31)).timeSlot(1).subject(WithdrawalServiceTestFixture.writtenSubject("ESSAY")).room(com.ess.modules.room.entity.Room.builder().id(1L).roomType("STANDARD").capacity(60).isActive(true).build()).invigilators(new ArrayList<>(List.of(orig, stays))).build();
+        Invigilator orig = Invigilator.builder().id(1L).facultyId(1L).departmentId(10L).fullName("GV A").email("gva@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
+        Invigilator rep = Invigilator.builder().id(2L).facultyId(1L).departmentId(20L).fullName("GV B").email("gvb@qnu.edu.vn").maxDutySlots(8).isActive(true).build();
+        Invigilator stays = Invigilator.builder().id(3L).facultyId(1L).departmentId(30L).isActive(true).build();
+        ExamSession session = ExamSession.builder().id(10L).examSchedule(sched).examDate(LocalDate.of(2026, 12, 31)).timeSlot(1).subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("ESSAY").faculty("CNTT").build()).room(com.ess.modules.room.entity.Room.builder().id(1L).roomType("STANDARD").capacity(60).isActive(true).build()).invigilators(new ArrayList<>(List.of(orig, stays))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(52L).teacherId(1L).sessionId(10L).status("PENDING").build();
 
         when(withdrawRequestRepository.findByIdForUpdate(52L)).thenReturn(Optional.of(req));
@@ -240,11 +240,11 @@ class WithdrawalEmailAndAttachmentTest {
     @DisplayName("ESS-56: Upload minh chứng cho đơn DRAFT có người đề xuất -> chuyển PENDING_PEER")
     void uploadAttachmentPromotesDraftWithSubstituteToPendingPeer() {
         ExamSchedule sched = ExamSchedule.builder().id(1L).academicTerm("HK1_2026").build();
-        Invigilator orig = Invigilator.builder().id(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
-        Invigilator sub = Invigilator.builder().id(2L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
+        Invigilator orig = Invigilator.builder().id(1L).facultyId(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
+        Invigilator sub = Invigilator.builder().id(2L).facultyId(1L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
         ExamSession session = ExamSession.builder().id(10L).examSchedule(sched)
                 .examDate(LocalDate.of(2027, 12, 20)).timeSlot(1)
-                .subject(WithdrawalServiceTestFixture.writtenSubject("MULTIPLE_CHOICE"))
+                .subject(Subject.builder().id(9900L).subjectCode("SYN-WITHDRAW").subjectName("Synthetic written exam").isGeneral(true).examFormat("MULTIPLE_CHOICE").faculty("CNTT").build())
                 .invigilators(new ArrayList<>(List.of(orig))).build();
         WithdrawRequest req = WithdrawRequest.builder().id(62L).teacherId(1L).sessionId(10L)
                         .status("DRAFT").proposedSubstituteId(2L).build();
@@ -353,9 +353,10 @@ class WithdrawalEmailAndAttachmentTest {
     @Test
     @DisplayName("ESS-56: Hoàn tất nháp có người thay đúng 48h trước giờ ca được chuyển PENDING_PEER")
     void uploadDraftWithSubstitute_Exactly48h_IsPendingPeer() {
-        Invigilator original = Invigilator.builder().id(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
-        Invigilator substitute = Invigilator.builder().id(2L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
+        Invigilator original = Invigilator.builder().id(1L).facultyId(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
+        Invigilator substitute = Invigilator.builder().id(2L).facultyId(1L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
         ExamSession session = draftSession(10L, original);
+        session.getSubject().setFaculty("CNTT");
         WithdrawRequest req = WithdrawRequest.builder().id(62L).teacherId(1L).sessionId(10L)
                 .status("DRAFT").proposedSubstituteId(2L).build();
         when(withdrawRequestRepository.findStatusById(62L)).thenReturn(Optional.of(req.getStatus()));
@@ -377,9 +378,10 @@ class WithdrawalEmailAndAttachmentTest {
     @Test
     @DisplayName("ESS-56: Hoàn tất nháp có người thay còn 47h59 phải bị chặn")
     void uploadDraftWithSubstitute_47h59_IsRejected() {
-        Invigilator original = Invigilator.builder().id(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
-        Invigilator substitute = Invigilator.builder().id(2L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
+        Invigilator original = Invigilator.builder().id(1L).facultyId(1L).fullName("GV Gốc").maxDutySlots(8).isActive(true).build();
+        Invigilator substitute = Invigilator.builder().id(2L).facultyId(1L).fullName("GV Thay").maxDutySlots(8).isActive(true).build();
         ExamSession session = draftSession(10L, original);
+        session.getSubject().setFaculty("CNTT");
         WithdrawRequest req = WithdrawRequest.builder().id(62L).teacherId(1L).sessionId(10L)
                 .status("DRAFT").proposedSubstituteId(2L).build();
         when(withdrawRequestRepository.findStatusById(62L)).thenReturn(Optional.of(req.getStatus()));

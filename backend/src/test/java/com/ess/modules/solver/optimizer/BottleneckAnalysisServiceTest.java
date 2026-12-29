@@ -73,9 +73,9 @@ class BottleneckAnalysisServiceTest {
     @Test
     void oneGeneralWrittenRoomDoesNotInventASecondProctorOrExtraQuota() {
         var subject = Subject.builder().id(11L).subjectCode("GENERAL-MCQ").subjectName("Pháp luật đại cương")
-                .examFormat("MULTIPLE_CHOICE").isGeneral(true).expectedStudents(20).build();
+                .faculty("CNTT").examFormat("MULTIPLE_CHOICE").isGeneral(true).expectedStudents(20).build();
         var room = Room.builder().id(11L).roomCode("ROOM-1").roomType("STANDARD").capacity(35).isActive(true).build();
-        var proctor = Invigilator.builder().id(11L).teacherCode("SYN-GV1").maxDutySlots(1).isActive(true).build();
+        var proctor = Invigilator.builder().id(11L).teacherCode("SYN-GV1").facultyId(1L).maxDutySlots(1).isActive(true).build();
         var schedule = ExamSchedule.builder().id(12L).status("DRAFT").build();
         var session = ExamSession.builder().id(13L).examSchedule(schedule).subject(subject).room(room)
                 .timeSlot(1).examDate(request.getStartDate()).invigilators(List.of(proctor)).build();
@@ -123,10 +123,10 @@ class BottleneckAnalysisServiceTest {
         Room lab2 = Room.builder().id(4L).roomCode("C3-302").capacity(40).roomType("LAB").isActive(true).build();
 
         Subject theorySub = Subject.builder()
-                .id(1L).subjectCode("1050273").subjectName("Triết học").examFormat("ESSAY")
+                .id(1L).subjectCode("1050273").subjectName("Môn tự luận tổng hợp QA").faculty("CNTT").examFormat("ESSAY")
                 .specialRoomRequirement("NONE").expectedStudents(100).build();
         Subject labSub = Subject.builder()
-                .id(2L).subjectCode("1050101").responsibleDepartmentId(10L).subjectName("Thực hành Java").examFormat("COMPUTER_PRACTICE")
+                .id(2L).subjectCode("1050101").responsibleDepartmentId(10L).subjectName("Thực hành Java").faculty("CNTT").examFormat("COMPUTER_PRACTICE")
                 .specialRoomRequirement("LAB").expectedStudents(70).build();
 
         when(roomRepository.findAll()).thenReturn(List.of(theory1, theory2, lab1, lab2));
@@ -170,7 +170,7 @@ class BottleneckAnalysisServiceTest {
         Room lab1 = Room.builder().id(1L).roomCode("C3-301").capacity(40).roomType("LAB").isActive(true).build();
         Room lab2 = Room.builder().id(2L).roomCode("C3-302").capacity(40).roomType("LAB").isActive(true).build();
         Subject practiceSubject = Subject.builder()
-                .id(10L).subjectCode("IT3011").responsibleDepartmentId(10L).subjectName("Thực hành Cấu trúc dữ liệu")
+                .id(10L).subjectCode("IT3011").responsibleDepartmentId(10L).subjectName("Thực hành Cấu trúc dữ liệu").faculty("CNTT")
                 .examFormat("COMPUTER_PRACTICE").specialRoomRequirement("LAB")
                 .expectedStudents(200).build();
 
@@ -289,7 +289,7 @@ class BottleneckAnalysisServiceTest {
         Room lab1 = Room.builder().id(1L).roomCode("C3-301").capacity(40).roomType("LAB").isActive(true).build();
         Room lab2 = Room.builder().id(2L).roomCode("C3-302").capacity(40).roomType("LAB").isActive(true).build();
         Subject labSub = Subject.builder()
-                .id(1L).subjectCode("IT305").responsibleDepartmentId(101L).subjectName("Thực hành Mạng")
+                .id(1L).subjectCode("IT305").responsibleDepartmentId(101L).subjectName("Thực hành Mạng").faculty("CNTT")
                 .examFormat("COMPUTER_PRACTICE").specialRoomRequirement("LAB")
                 .expectedStudents(80).build();
 
@@ -383,7 +383,7 @@ class BottleneckAnalysisServiceTest {
     @Test
     void essayPolicyCountsWholeCrossDepartmentPairsAcrossActualRooms() {
         capacityFixture(61, "STANDARD");
-        var essay = Subject.builder().id(101L).subjectCode("SYNTH-CAPACITY").examFormat("ESSAY")
+        var essay = Subject.builder().id(101L).subjectCode("SYNTH-CAPACITY").faculty("CNTT").examFormat("ESSAY")
                 .expectedStudents(61).build();
         when(subjectRepository.findAll()).thenReturn(List.of(essay));
         var fourProctors = ampleInvigilators.subList(0, 4);
@@ -492,7 +492,7 @@ class BottleneckAnalysisServiceTest {
         capacityFixture(demand,largeRoomType,smallRoomType,requirement,"ORAL");
     }
     private void capacityFixture(int demand, String largeRoomType, String smallRoomType, String requirement, String format) {
-        Subject oral = Subject.builder().id(101L).subjectCode("SYNTH-CAPACITY").responsibleDepartmentId(10L).subjectName("Synthetic oral")
+        Subject oral = Subject.builder().id(101L).subjectCode("SYNTH-CAPACITY").responsibleDepartmentId(10L).subjectName("Synthetic oral").faculty("CNTT")
                 .examFormat(format).specialRoomRequirement(requirement).expectedStudents(demand).build();
         Room small = Room.builder().id(2L).capacity(20).roomType(smallRoomType).isActive(true).build();
         Room large = Room.builder().id(1L).capacity(60).roomType(largeRoomType).isActive(true).build();
@@ -524,7 +524,7 @@ class BottleneckAnalysisServiceTest {
         Room r1 = Room.builder().id(1L).roomCode("A1-101").capacity(40).roomType("STANDARD").isActive(true).build();
         Room r2 = Room.builder().id(2L).roomCode("A1-102").capacity(40).roomType("STANDARD").isActive(true).build();
         Subject sub = Subject.builder()
-                .id(1L).subjectCode("IT101").subjectName("Tin học").examFormat("ESSAY")
+                .id(1L).subjectCode("IT101").subjectName("Tin học").faculty("CNTT").examFormat("ESSAY")
                 .specialRoomRequirement("NONE").expectedStudents(40).build();
 
         ExamSchedule focusSchedule = ExamSchedule.builder().id(44L).status("DRAFT").build();
@@ -647,7 +647,7 @@ class BottleneckAnalysisServiceTest {
         Room r1 = Room.builder().id(1L).roomCode("A1-101").capacity(50).roomType("STANDARD").isActive(true).build();
         Room r2 = Room.builder().id(2L).roomCode("A1-102").capacity(50).roomType("STANDARD").isActive(true).build();
         Subject sub = Subject.builder()
-                .id(1L).subjectCode("IT101").subjectName("Tin học").examFormat("ESSAY")
+                .id(1L).subjectCode("IT101").subjectName("Tin học").faculty("CNTT").examFormat("ESSAY")
                 .specialRoomRequirement("NONE").expectedStudents(40).build();
 
         ExamSchedule plan1 = ExamSchedule.builder().id(10L).academicTerm("HK1_2026_2027").status("DRAFT").build();
@@ -681,7 +681,7 @@ class BottleneckAnalysisServiceTest {
         Room r1 = Room.builder().id(1L).roomCode("A1-101").capacity(50).roomType("STANDARD").isActive(true).build();
         Room r2 = Room.builder().id(2L).roomCode("A1-102").capacity(50).roomType("STANDARD").isActive(true).build();
         Subject sub = Subject.builder()
-                .id(1L).subjectCode("IT101").subjectName("Tin học").examFormat("ESSAY")
+                .id(1L).subjectCode("IT101").subjectName("Tin học").faculty("CNTT").examFormat("ESSAY")
                 .specialRoomRequirement("NONE").expectedStudents(40).build();
 
         ExamSchedule archived = ExamSchedule.builder().id(30L).academicTerm("HK1_2026_2027").status("ARCHIVED").build();
@@ -789,4 +789,19 @@ class BottleneckAnalysisServiceTest {
         assertEquals(12, quotaErr.getDeficitCount());
         assertEquals("PROCTOR", quotaErr.getCategory());
     }
+
+    @Test
+    void ordinaryGeneralAdmissionCountsOnlyStaffOfKnownFaculty() {
+        var subject = Subject.builder().id(81L).subjectCode("GENERAL-QA").subjectName("General QA")
+                .faculty("CNTT").isGeneral(true).examFormat("MULTIPLE_CHOICE").expectedStudents(20).build();
+        var room = Room.builder().id(81L).roomCode("QA-ROOM").roomType("STANDARD").capacity(35).isActive(true).build();
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(subjectRepository.findAll()).thenReturn(List.of(subject));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(
+                Invigilator.builder().id(82L).facultyId(2L).maxDutySlots(10).isActive(true).build()));
+        var result = bottleneckService.analyzeBottlenecks(request);
+        assertTrue(result.stream().anyMatch(item -> "ERROR".equals(item.getSeverity())
+                && item.getMessage().contains("[HC-06]") && "GENERAL-QA".equals(item.getSubjectCode())));
+    }
+
 }
