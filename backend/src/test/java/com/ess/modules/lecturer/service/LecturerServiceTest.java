@@ -57,6 +57,12 @@ import static org.mockito.Mockito.*;
  */
 @ExtendWith(MockitoExtension.class)
 class LecturerServiceTest {
+    @org.junit.jupiter.api.BeforeEach
+    void namespaceLockFixture() {
+        org.mockito.Mockito.lenient().when(roleRepository.lockAccountIdentifierNamespace())
+                .thenReturn(java.util.Optional.of(new com.ess.modules.auth.entity.Role(1L,"ROLE_ADMIN")));
+    }
+
 
     private static final LocalDate BUSY_DATE = LocalDate.of(2030, 1, 15);
 

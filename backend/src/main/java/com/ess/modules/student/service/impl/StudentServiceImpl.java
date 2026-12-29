@@ -170,9 +170,10 @@ public class StudentServiceImpl implements StudentService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public StudentImportResultResponse importStudentsFromExcel(MultipartFile file, String semesterId) {
         lockSectionMutation();
+        studentAccounts.lockIdentifierNamespaceForImport();
         String activeSemesterId = (semesterId != null && !semesterId.isBlank())
                 ? semesterId
                 : resolveActiveSemesterId();
@@ -235,6 +236,7 @@ public class StudentServiceImpl implements StudentService {
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public int importStudentsFromExcel(MultipartFile file) {
         lockSectionMutation();
+        studentAccounts.lockIdentifierNamespaceForImport();
         return applyQuickImport(prepareQuickImport(file,false,null,null));
     }
 
@@ -242,6 +244,7 @@ public class StudentServiceImpl implements StudentService {
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public int importQuickStudentExcel(MultipartFile file, Long expectedScheduleId, String expectedSemesterId) {
         lockSectionMutation();
+        studentAccounts.lockIdentifierNamespaceForImport();
         return applyQuickImport(prepareQuickImport(file,true,expectedScheduleId,expectedSemesterId));
     }
 

@@ -128,6 +128,7 @@ class StudentStagedImportServiceTest {
             assertThat(plan.issues()).extracting(issue -> issue.field()).contains("studentCode");
         }
         assertNoWrites();verifyNoInteractions(gate);
+        verify(accounts,never()).lockIdentifierNamespaceForImport();
     }
 
     @Test void quickScopeChangeCannotImportIntoDifferentScheduleOrTerm() throws Exception {
@@ -140,9 +141,13 @@ class StudentStagedImportServiceTest {
         assertThat(draft.scheduleId()).isEqualTo(42L);
         assertThat(draft.semesterId()).isEqualTo("2024.1");
         verifyNoInteractions(gate);assertNoWrites();
+        verify(accounts,never()).lockIdentifierNamespaceForImport();
         assertThatThrownBy(() -> service.importQuickStudentExcel(file,42L,"2024.1"))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("đã thay đổi");
-        verify(gate).lockForMutation();assertNoWrites();
+        var ordered=org.mockito.Mockito.inOrder(gate,accounts);
+        ordered.verify(gate).lockForMutation();
+        ordered.verify(accounts).lockIdentifierNamespaceForImport();
+        assertNoWrites();
     }
 
     @Test void quickEditableNameAndCodeStayBoundToPreviewedTerm() throws Exception {

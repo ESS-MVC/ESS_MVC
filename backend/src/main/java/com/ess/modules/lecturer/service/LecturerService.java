@@ -25,6 +25,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -99,9 +100,10 @@ public class LecturerService {
         return mapToDTO(findOrThrow(id));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LecturerDTO createLecturer(LecturerDTO dto) {
         lockSchedulingPolicy();
+        lockAccountNamespace();
         String code = dto.getTeacherCode().trim().toUpperCase();
         if (invigilatorRepository.existsByTeacherCode(code)) {
             throw new BusinessException("Mã giảng viên '" + dto.getTeacherCode() + "' đã tồn tại");
@@ -115,6 +117,11 @@ public class LecturerService {
         autoProvisionLecturerUser(saved, existingAccount);
         log.info("Tạo mới thành công giảng viên: {}", saved.getFullName());
         return mapToDTO(saved);
+    }
+
+    private void lockAccountNamespace() {
+        if (roleRepository != null)
+            roleRepository.lockAccountIdentifierNamespace().orElseThrow(() -> new BusinessException(503,"Thiếu khóa định danh tài khoản."));
     }
 
     static boolean hasTeacherRole(User user) {
@@ -145,6 +152,7 @@ public class LecturerService {
             return;
         }
 
+        UserRepository.checkNewIdentifiers(userRepository, java.util.List.of(inv.getTeacherCode(), inv.getEmail()));
         Role teacherRole = roleRepository.findByRoleName("ROLE_TEACHER")
                 .orElseGet(() -> roleRepository.save(new Role(null, "ROLE_TEACHER")));
 
@@ -159,12 +167,15 @@ public class LecturerService {
                 .build();
 
         userRepository.save(user);
+        userRepository.flush();
+        UserRepository.checkPersistedCrossColumnIdentifiers(userRepository, java.util.List.of(inv.getTeacherCode(),inv.getEmail()));
         log.info("Đã tự động khởi tạo tài khoản đăng nhập cho giảng viên {} (BUG-INT-20)", inv.getTeacherCode());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public LecturerDTO updateLecturer(Long id, LecturerDTO dto) {
         lockSchedulingPolicy();
+        lockAccountNamespace();
         Invigilator invigilator = findOrThrow(id);
         Optional<User> account = findMatchingTeacherAccount(invigilator.getTeacherCode());
         applyChanges(invigilator, dto);
@@ -178,9 +189,10 @@ public class LecturerService {
     }
 
     /** Ngung phan cong: chuyen sang khong hoat dong, giu nguyen lich su coi thi. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deactivateLecturer(Long id) {
         lockSchedulingPolicy();
+        lockAccountNamespace();
         Invigilator invigilator = findOrThrow(id);
         Optional<User> account = findMatchingTeacherAccount(invigilator.getTeacherCode());
         invigilator.setActive(false);

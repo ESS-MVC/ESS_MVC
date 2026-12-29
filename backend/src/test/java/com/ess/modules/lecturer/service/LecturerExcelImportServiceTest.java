@@ -51,6 +51,12 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("[ESS-50] LecturerExcelImportService Enterprise Unit Tests")
 class LecturerExcelImportServiceTest {
+    @org.junit.jupiter.api.BeforeEach
+    void namespaceLockFixture() {
+        org.mockito.Mockito.lenient().when(roleRepository.lockAccountIdentifierNamespace())
+                .thenReturn(java.util.Optional.of(new com.ess.modules.auth.entity.Role(1L,"ROLE_ADMIN")));
+    }
+
 
     @Mock
     private InvigilatorRepository invigilatorRepository;
@@ -119,6 +125,7 @@ class LecturerExcelImportServiceTest {
         var other = User.builder().username("GV101").role(new Role(1L, "ROLE_ADMIN")).build();
         when(userRepository.findByUsername("GV101")).thenReturn(Optional.empty(), Optional.of(other));
         assertThat(importService.previewLecturersExcel(file).clean()).isTrue();
+        org.mockito.Mockito.clearInvocations(roleRepository,userRepository);
         var result = importService.importLecturersFromExcel(file);
         assertThat(result.getImportedRows()).isZero();
         assertThat(result.getFailedRows()).isEqualTo(1);
@@ -126,7 +133,29 @@ class LecturerExcelImportServiceTest {
                 assertThat(error.getField()).isEqualTo("teacherCode"));
         verify(invigilatorRepository, never()).saveAll(anyList());
         verify(userRepository, never()).saveAll(anyList());
-        org.mockito.Mockito.verifyNoInteractions(roleRepository, passwordEncoder);
+        var ordered=org.mockito.Mockito.inOrder(roleRepository,userRepository);
+        ordered.verify(roleRepository).lockAccountIdentifierNamespace();
+        ordered.verify(userRepository).findByUsername("GV101");
+        verify(roleRepository,never()).save(any(Role.class));
+        org.mockito.Mockito.verifyNoMoreInteractions(roleRepository);
+        org.mockito.Mockito.verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void dbCollationConflictAfterFlushRejectsWholeLecturerImport() throws IOException {
+        var file=buildExcel(LecturerExcelImportService.REQUIRED_HEADERS,List.of(
+                List.of("GV101","Fixture","1","testa@qnu.edu.vn","","8")));
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        when(invigilatorRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(roleRepository.findByRoleName("ROLE_TEACHER")).thenReturn(Optional.of(new Role(3L,"ROLE_TEACHER")));
+        when(passwordEncoder.encode(any(CharSequence.class))).thenReturn("hash");
+        when(userRepository.countCrossColumnLoginConflicts(anyList())).thenReturn(1L);
+        assertThatThrownBy(() -> importService.importLecturersFromExcel(file)).isInstanceOf(BusinessException.class);
+        var ordered=org.mockito.Mockito.inOrder(roleRepository,userRepository);
+        ordered.verify(roleRepository).lockAccountIdentifierNamespace();
+        ordered.verify(userRepository).saveAll(anyList());
+        ordered.verify(userRepository).flush();
+        ordered.verify(userRepository).countCrossColumnLoginConflicts(anyList());
     }
 
     @Test

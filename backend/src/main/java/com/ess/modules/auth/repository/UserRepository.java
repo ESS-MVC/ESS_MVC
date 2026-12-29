@@ -23,6 +23,40 @@ public interface UserRepository extends JpaRepository<User, Long>, UserLockingRe
     @Query("SELECT u FROM User u WHERE LOWER(u.username) = LOWER(:keyword) OR LOWER(u.email) = LOWER(:keyword)")
     List<User> findLoginCandidates(@Param("keyword") String keyword);
 
+    @Query("SELECT u FROM User u WHERE LOWER(u.username) IN :keys OR LOWER(u.email) IN :keys")
+    List<User> findLoginCandidatesIn(@Param("keys") java.util.Collection<String> keys);
+
+    /** Check the login namespace for new, not pre-existing, accounts under ROLE_ADMIN lock. */
+    static void checkNewIdentifiers(UserRepository repo, List<String> identifiers) {
+        java.util.Set<String> normalized = new java.util.HashSet<>();
+        for (String identifier : identifiers) {
+            if (identifier == null || identifier.isBlank())
+                throw new com.ess.common.exception.BusinessException(409,"Thiếu định danh tài khoản.");
+            String key = java.text.Normalizer.normalize(identifier.trim().toLowerCase(java.util.Locale.ROOT),
+                    java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}+", "");
+            if (!normalized.add(key))
+                throw new com.ess.common.exception.BusinessException(409,"Trùng định danh tài khoản trong lô.");
+        }
+        var lower=identifiers.stream().map(s -> s.trim().toLowerCase(java.util.Locale.ROOT)).toList();
+        for(int start=0;start<lower.size();start+=1000) {
+            if(!repo.findLoginCandidatesIn(lower.subList(start,Math.min(lower.size(),start+1000))).isEmpty())
+                throw new com.ess.common.exception.BusinessException(409,"Tên đăng nhập hoặc email đã được sử dụng.");
+        }
+    }
+
+    // Use the database's own equality/collation, not an approximation in Java. Scope
+    // to identifiers of just-created users so unrelated legacy aliases remain untouched.
+    @Query("SELECT COUNT(u) FROM User u, User v WHERE u.id <> v.id AND LOWER(u.username) = LOWER(v.email) AND LOWER(u.username) IN :keys")
+    long countCrossColumnLoginConflicts(@Param("keys") java.util.Collection<String> keys);
+
+    static void checkPersistedCrossColumnIdentifiers(UserRepository repo, List<String> identifiers) {
+        var lower=identifiers.stream().map(s -> s.trim().toLowerCase(java.util.Locale.ROOT)).toList();
+        for(int start=0;start<lower.size();start+=1000) {
+            if(repo.countCrossColumnLoginConflicts(lower.subList(start,Math.min(lower.size(),start+1000)))>0)
+                throw new com.ess.common.exception.BusinessException(409,"Tên đăng nhập và email xung đột theo đối chiếu cơ sở dữ liệu.");
+        }
+    }
+
     /** Distinct accounts sharing an identifier are ambiguous; never choose one arbitrarily. */
     default Optional<User> findByUsernameOrEmail(String keyword) {
         List<User> candidates = findLoginCandidates(keyword);

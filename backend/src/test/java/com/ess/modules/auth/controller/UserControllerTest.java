@@ -60,6 +60,7 @@ class UserControllerTest {
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
                     pattern = "com\\.ess\\.mvc\\.people\\.PeopleMvcErrors"))
     static class Config {
+        @Bean UserService.BulkAccountImport bulkAccountImport(){return mock(UserService.BulkAccountImport.class);}
         @Bean AuthService auth() { return mock(AuthService.class); }
         @Bean AuthSessionService sessions() { return mock(AuthSessionService.class); }
         @Bean UserService users() { return mock(UserService.class); }

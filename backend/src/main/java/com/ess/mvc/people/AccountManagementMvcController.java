@@ -13,6 +13,19 @@ import org.springframework.beans.propertyeditors.StringTrimmerEditor;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.HashSet;
+import java.io.*;
+import java.util.zip.ZipInputStream;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
+import com.ess.modules.auth.service.UserService.BulkAccountImport;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -35,6 +48,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class AccountManagementMvcController {
     private final UserService users;
     private final FacultyService faculties;
+    @Autowired private BulkAccountImport accountImport;
 
     @ModelAttribute("roles")
     @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER')")
@@ -207,4 +221,132 @@ public class AccountManagementMvcController {
             return resetForm(id, model);
         } finally { form.setNewPassword(null); }
     }
+    @GetMapping("/import")
+    public String importForm(Model model) {
+        model.addAttribute("accountImportPage",true);
+        return "mvc/people/users";
+    }
+
+    @GetMapping("/import/template")
+    public ResponseEntity<byte[]> accountTemplate() throws IOException {
+        try (XSSFWorkbook workbook=new XSSFWorkbook(); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            CellStyle text=workbook.createCellStyle();
+            text.setDataFormat(workbook.createDataFormat().getFormat("@"));
+            for(var kind:BulkAccountImport.Kind.values()){
+                Sheet sheet=workbook.createSheet(kind.name());
+                sheet.setDefaultColumnStyle(0,text);
+                sheet.setDefaultColumnStyle(1,text);
+                var header=sheet.createRow(0);
+                header.createCell(0).setCellValue(kind==BulkAccountImport.Kind.GIANG_VIEN?"Mã GV":"MSSV");
+                header.createCell(1).setCellValue("Email");
+                sheet.setColumnWidth(0,6000);sheet.setColumnWidth(1,11000);
+            }
+            workbook.write(out);
+            return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=ess-accounts.xlsx")
+                    .header(HttpHeaders.CONTENT_TYPE,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").body(out.toByteArray());
+        }
+    }
+
+    @PostMapping("/import/preview")
+    public String previewAccounts(@RequestParam MultipartFile file, Authentication actor,
+                                  HttpServletRequest request, HttpServletResponse response, Model model) {
+        try {
+            model.addAttribute("ticket",accountImport.preview(request.getSession().getId(),actor.getName(),parseAccounts(file)));
+        } catch (BusinessException e) { PeopleViews.businessError(model,response,e); }
+        return importForm(model);
+    }
+
+    @PostMapping("/import/apply")
+    public String applyAccounts(@RequestParam String token,@RequestParam(defaultValue="false") boolean confirmed,
+                                Authentication actor,HttpServletRequest request,HttpServletResponse response,
+                                Model model,RedirectAttributes redirect) {
+        try {
+            if(!confirmed) throw new BusinessException(400,"Hãy xác nhận đã kiểm tra hồ sơ và email.");
+            int created=accountImport.apply(request.getSession().getId(),actor.getName(),token,request.getRemoteAddr());
+            redirect.addFlashAttribute("success","Đã tạo "+created+" tài khoản ở trạng thái khóa. Cấp mật khẩu riêng sau khi xác minh danh tính.");
+            return "redirect:/mvc/users";
+        } catch (BusinessException e) { PeopleViews.businessError(model,response,e); return importForm(model); }
+    }
+
+    @PostMapping("/import/discard")
+    public String discardAccounts(@RequestParam String token,Authentication actor,HttpServletRequest request,
+                                  HttpServletResponse response,Model model) {
+        try { accountImport.discard(request.getSession().getId(),actor.getName(),token); }
+        catch(BusinessException e) { PeopleViews.businessError(model,response,e); }
+        return importForm(model);
+    }
+
+    static List<BulkAccountImport.Row> parseAccounts(MultipartFile file) {
+        final int maxBytes=2*1024*1024;
+        if(file==null || file.isEmpty() || file.getSize()>maxBytes || file.getOriginalFilename()==null ||
+                !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".xlsx"))
+            throw new BusinessException(400,"Chỉ nhận Excel .xlsx không quá 2 MB.");
+        try (InputStream in=file.getInputStream()) {
+            byte[] bytes=in.readNBytes(maxBytes+1);
+            if(bytes.length>maxBytes) throw new IOException("size");
+            // Bound expansion before handing the OOXML package to POI; reject active content.
+            try (ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes))) {
+                var seen=new HashSet<String>(); int entries=0; long expanded=0;
+                byte[] buf=new byte[8192];
+                for(var e=zip.getNextEntry();e!=null;e=zip.getNextEntry()) {
+                    String n=e.getName().toLowerCase(Locale.ROOT);
+                    if(++entries>256 || !seen.add(n) || n.contains("vbaproject") || n.contains("externallink") ||
+                            n.contains("macrosheet") || n.contains("activex") || n.contains("embeddings"))
+                        throw new IOException("unsupported package");
+                    long size=0;
+                    ByteArrayOutputStream relationships=n.endsWith(".rels")?new ByteArrayOutputStream():null;
+                    for(int count;(count=zip.read(buf))!=-1;) {
+                        size+=count;expanded+=count;
+                        if(size>8L*1024*1024 || expanded>16L*1024*1024) throw new IOException("expanded size");
+                        if(relationships!=null) {
+                            if(size>64*1024) throw new IOException("relationship size");
+                            relationships.write(buf,0,count);
+                        }
+                    }
+                    if(relationships!=null && relationships.toString(java.nio.charset.StandardCharsets.UTF_8)
+                            .toLowerCase(Locale.ROOT).matches("(?s).*targetmode\\s*=\\s*['\" ]*external.*"))
+                        throw new IOException("external relationship");
+                }
+                if(entries==0) throw new IOException("not xlsx");
+            }
+            List<BulkAccountImport.Row> rows=new ArrayList<>();
+            try (XSSFWorkbook book=new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+                if(book.isMacroEnabled() || !book.getExternalLinksTable().isEmpty() ||
+                        book.getNumberOfSheets()<1 || book.getNumberOfSheets()>2)
+                    throw new IOException("unsupported workbook");
+                for(Sheet sheet:book) {
+                    var kind=BulkAccountImport.Kind.valueOf(sheet.getSheetName());
+                    if(sheet.getNumMergedRegions()!=0 || sheet.getLastRowNum()>BulkAccountImport.MAX_ROWS) throw new IOException("sheet bounds");
+                    Row header=sheet.getRow(0);
+                    if(header==null || header.getLastCellNum()!=2 ||
+                            !(kind==BulkAccountImport.Kind.GIANG_VIEN?"Mã GV":"MSSV").equals(textCell(header.getCell(0))) ||
+                            !"Email".equals(textCell(header.getCell(1)))) throw new IOException("header");
+                    for(int idx=1;idx<=sheet.getLastRowNum();idx++) {
+                        Row row=sheet.getRow(idx); if(row==null)continue;
+                        if(row.getLastCellNum()>2)throw new IOException("unexpected column");
+                        String code=textCell(row.getCell(0)),email=textCell(row.getCell(1));
+                        if(code.isEmpty() && email.isEmpty())continue;
+                        // Never resolve an unsupported Unicode look-alike through case conversion.
+                        if(!code.chars().allMatch(c -> c<128) || !email.chars().allMatch(c -> c<128))
+                            throw new IOException("non-ascii identifier");
+                        if(rows.size()>=BulkAccountImport.MAX_ROWS)throw new IOException("row limit");
+                        rows.add(new BulkAccountImport.Row(kind,idx+1,code.toUpperCase(Locale.ROOT),email.toLowerCase(Locale.ROOT)));
+                    }
+                }
+            }
+            if(rows.isEmpty()) throw new IOException("empty");
+            return List.copyOf(rows);
+        } catch(IOException | RuntimeException e) {
+            throw new BusinessException(400,"Tệp không đúng mẫu tài khoản: chỉ hai cột văn bản, tối đa 1000 dòng, không công thức.");
+        }
+    }
+
+    private static String textCell(Cell cell) throws IOException {
+        if(cell==null || cell.getCellType()==CellType.BLANK) return "";
+        if(cell.getCellType()!=CellType.STRING) throw new IOException("text required");
+        String text=cell.getStringCellValue().trim();
+        if(text.length()>150)throw new IOException("cell length");
+        return text;
+    }
+
 }

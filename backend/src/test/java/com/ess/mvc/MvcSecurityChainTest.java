@@ -37,6 +37,7 @@ class MvcSecurityChainTest {
     @Configuration @EnableWebMvc @EnableWebSecurity @EnableMethodSecurity
     @Import({MvcSecurityConfig.class, MvcAuthController.class, AccountManagementMvcController.class})
     static class Config {
+        @Bean UserService.BulkAccountImport bulkAccountImport(){return mock(UserService.BulkAccountImport.class);}
         @Bean AuthService authService(){return mock(AuthService.class);}
         @Bean AuthSessionService authSessionService(){return mock(AuthSessionService.class);}
         @Bean UserService userService(){return mock(UserService.class);}
@@ -84,4 +85,17 @@ class MvcSecurityChainTest {
         mvc.perform(post("/mvc/logout").session(s).with(csrf())).andExpect(status().is3xxRedirection());
         assertTrue(s.isInvalid()); verify(auth).logout("Bearer access","refresh");
     }
+    @Test void accountImportIsAdminOnlyAndRequiresCsrf() throws Exception {
+        var session=authenticated();
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("officer","ROLE_EXAM_OFFICER")));
+        mvc.perform(get("/mvc/users/import").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/mvc/users/import/template").session(session)).andExpect(status().isForbidden());
+        mvc.perform(post("/mvc/users/import/apply").session(session).with(csrf()).param("token","x").param("confirmed","true"))
+                .andExpect(status().isForbidden());
+        when(sessions.authenticateAccess("access")).thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("admin","ROLE_ADMIN")));
+        mvc.perform(post("/mvc/users/import/apply").session(session).param("token","x").param("confirmed","true"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/mvc/users/import").session(session)).andExpect(status().isOk());
+    }
+
 }

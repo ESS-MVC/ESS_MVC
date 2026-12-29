@@ -47,6 +47,12 @@ public class StudentAccountProvisioningService {
         return account.getRole() != null && "ROLE_STUDENT".equals(account.getRole().getRoleName());
     }
 
+    /** Write entrypoints acquire this after the scheduling gate and before their first account read. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockIdentifierNamespaceForImport() {
+        roles.lockAccountIdentifierNamespace().orElseThrow(() -> new BusinessException(503,"Thiếu khóa định danh tài khoản."));
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public int provision(Collection<Student> students) {
         Map<String, Student> distinct = new LinkedHashMap<>();
@@ -54,6 +60,8 @@ public class StudentAccountProvisioningService {
             distinct.put(student.getStudentCode().trim().toUpperCase(Locale.ROOT), student);
         }
         if (distinct.isEmpty()) return 0;
+        // Reacquire the same row lock for standalone provisioning callers.
+        lockIdentifierNamespaceForImport();
         Set<String> existing = new HashSet<>();
         for (User account : users.findByUsernameIn(distinct.keySet())) {
             if (!isStudentRole(account)) {
@@ -66,6 +74,12 @@ public class StudentAccountProvisioningService {
         }
         var studentRole = roles.findByRoleName("ROLE_STUDENT")
                 .orElseThrow(() -> new BusinessException(503, "Vai trò sinh viên chưa được cấu hình."));
+        List<String> identifiers=new ArrayList<>();
+        distinct.keySet().stream().filter(code -> !existing.contains(code)).forEach(code -> {
+            identifiers.add(code);
+            identifiers.add(code.toLowerCase(Locale.ROOT)+"@"+PRODUCTION_MAIL_DOMAIN);
+        });
+        UserRepository.checkNewIdentifiers(users,identifiers);
         List<User> created = new ArrayList<>();
         distinct.forEach((code, student) -> {
             if (!existing.contains(code)) {

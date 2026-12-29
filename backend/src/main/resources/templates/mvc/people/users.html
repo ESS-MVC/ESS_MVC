@@ -3,9 +3,26 @@
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tài khoản | ESS MVC</title><link rel="stylesheet" th:href="@{/mvc-assets/ess.css}"><link rel="stylesheet" th:href="@{/mvc-assets/people.css}"><script th:src="@{/mvc-assets/auth-ui.js}" defer></script></head>
 <body><header th:replace="~{mvc/fragments :: header}"></header>
-<main class="container people"><section class="card">
+<main class="container people"><section class="card" th:if="${accountImportPage}">
+<h1>Nhập tài khoản GV và SV</h1>
+<div th:replace="~{mvc/people/messages :: messages}"></div>
+<p>Chỉ tạo tài khoản còn thiếu từ hồ sơ đã có. Tài khoản mới ở trạng thái khóa; Admin đặt lại mật khẩu từng người sau khi xác minh danh tính.</p>
+<p><a class="people-button secondary" th:href="@{/mvc/users/import/template}">Tải mẫu Excel nội bộ</a> <a th:href="@{/mvc/users}">Quay về danh sách</a></p>
+<form method="post" enctype="multipart/form-data" th:action="@{/mvc/users/import/preview}">
+<label for="accountExcel">Tệp Excel (.xlsx, tối đa 1000 dòng / 2 MB)</label>
+<input id="accountExcel" required type="file" name="file" accept=".xlsx"><button type="submit">Xem trước</button></form>
+<div th:if="${ticket != null}"><h2>Kết quả xem trước</h2>
+<div class="people-table"><table><thead><tr><th>Nhóm</th><th>Dòng</th><th>Mã</th><th>Email</th><th>Họ tên</th><th>Kết quả</th></tr></thead>
+<tbody><tr th:each="r : ${ticket.preview.items}">
+<td th:text="${r.row.kind}"></td><td th:text="${r.row.line}"></td><td th:text="${r.row.code}"></td><td th:text="${r.row.email}"></td>
+<td th:text="${r.name}"></td><td th:text="${r.reason}"></td></tr></tbody></table></div>
+<form th:if="${ticket.preview.clean()}" method="post" th:action="@{/mvc/users/import/apply}" data-single-submit>
+<input type="hidden" name="token" th:value="${ticket.token}"><label><input type="checkbox" name="confirmed" value="true" required> Tôi xác nhận danh tính và email từ nguồn tin cậy; cấp mật khẩu riêng sau khi kiểm tra.</label>
+<button type="submit">Xác nhận tạo tài khoản</button></form>
+<form method="post" th:action="@{/mvc/users/import/discard}"><input type="hidden" name="token" th:value="${ticket.token}"><button type="submit" class="secondary">Hủy bản xem trước</button></form></div>
+</section><section class="card" th:unless="${accountImportPage}">
 <div class="section-heading"><div><p class="eyebrow">PHÂN QUYỀN</p><h1>Quản lý tài khoản</h1></div>
-<a class="people-button" th:if="${admin}" th:href="@{/mvc/users/new(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Tạo tài khoản</a></div>
+<a class="people-button" th:if="${admin}" th:href="@{/mvc/users/new(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Tạo tài khoản</a><a class="people-button secondary" th:if="${admin}" th:href="@{/mvc/users/import}">Nhập Excel tài khoản</a></div>
 <div th:replace="~{mvc/people/messages :: messages}"></div>
 <p class="muted" th:unless="${admin}">Cán bộ khảo thí chỉ được tra cứu tài khoản.</p>
 <a class="people-button secondary" th:href="@{/mvc/users(page=${ledger.page},size=${ledger.size},role=${ledger.role},keyword=${ledger.keyword},facultyCode=${ledger.facultyCode})}">Làm mới danh sách</a>

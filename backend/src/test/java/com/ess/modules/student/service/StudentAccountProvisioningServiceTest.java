@@ -28,6 +28,7 @@ class StudentAccountProvisioningServiceTest {
 
     @BeforeEach
     void useProductionDefaults() {
+        org.mockito.Mockito.lenient().when(roles.lockAccountIdentifierNamespace()).thenReturn(java.util.Optional.of(new com.ess.modules.auth.entity.Role(1L,"ROLE_ADMIN")));
         service = new StudentAccountProvisioningService(users, roles, passwords);
     }
 

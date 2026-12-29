@@ -77,4 +77,101 @@ class AccountMvcParityTest {
         }
         verifyNoInteractions(passwords);
     }
+    private static org.springframework.mock.web.MockMultipartFile workbook(boolean formula,boolean numeric, boolean extraHeader) throws Exception {
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook();var out=new java.io.ByteArrayOutputStream()){
+            var teacher=book.createSheet("GIANG_VIEN");
+            teacher.createRow(0).createCell(0).setCellValue("Mã GV");
+            teacher.getRow(0).createCell(1).setCellValue("Email");
+            if(extraHeader) teacher.getRow(0).createCell(2).setCellValue("Password");
+            teacher.createRow(1).createCell(0).setCellValue("GV01");
+            teacher.getRow(1).createCell(1).setCellValue("gv01@example.invalid");
+            var student=book.createSheet("SINH_VIEN");
+            student.createRow(0).createCell(0).setCellValue("MSSV");
+            student.getRow(0).createCell(1).setCellValue("Email");
+            var cell=student.createRow(1).createCell(0);
+            if(formula) cell.setCellFormula("1+1"); else if(numeric) cell.setCellValue(123); else cell.setCellValue("00123");
+            student.getRow(1).createCell(1).setCellValue("sv01@example.invalid");
+            book.write(out);
+            return new org.springframework.mock.web.MockMultipartFile("file","accounts.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",out.toByteArray());
+        }
+    }
+    @Test void bulkWorkbookKeepsLeadingZerosAndUsesFixedRoleSheets() throws Exception {
+        var rows=AccountManagementMvcController.parseAccounts(workbook(false,false,false));
+        assertEquals(2,rows.size());
+        assertEquals("GV01",rows.get(0).code());
+        assertEquals("00123",rows.get(1).code());
+        assertEquals(UserService.BulkAccountImport.Kind.SINH_VIEN,rows.get(1).kind());
+    }
+    @Test void bulkWorkbookRejectsFormulasNumericCodesAndUnexpectedPasswordColumn() throws Exception {
+        var formula=workbook(true,false,false);
+        var numeric=workbook(false,true,false);
+        var extra=workbook(false,false,true);
+        assertThrows(com.ess.common.exception.BusinessException.class,()->AccountManagementMvcController.parseAccounts(formula));
+        assertThrows(com.ess.common.exception.BusinessException.class,()->AccountManagementMvcController.parseAccounts(numeric));
+        assertThrows(com.ess.common.exception.BusinessException.class,()->AccountManagementMvcController.parseAccounts(extra));
+    }
+    @Test void bulkReviewDoesNotWriteAndRejectsDuplicateIdentityAcrossSheets() {
+        var users=mock(com.ess.modules.auth.repository.UserRepository.class);
+        var roles=mock(com.ess.modules.auth.repository.RoleRepository.class);
+        var students=mock(com.ess.modules.student.repository.StudentRepository.class);
+        var teachers=mock(com.ess.modules.lecturer.repository.InvigilatorRepository.class);
+        var audit=mock(com.ess.modules.admin.repository.AuditLogRepository.class);
+        var passwords=mock(org.springframework.security.crypto.password.PasswordEncoder.class);
+        var importer=new UserService.BulkAccountImport(users,roles,students,teachers,audit,passwords);
+        var a=new UserService.BulkAccountImport.Row(UserService.BulkAccountImport.Kind.GIANG_VIEN,2,"SAME","a@example.invalid");
+        var b=new UserService.BulkAccountImport.Row(UserService.BulkAccountImport.Kind.SINH_VIEN,2,"SAME","b@example.invalid");
+        var ticket=importer.preview("session-a","admin",List.of(a,b));
+        assertFalse(ticket.preview().clean());
+        verifyNoInteractions(users,roles,students,teachers,audit,passwords);
+        assertThrows(com.ess.common.exception.BusinessException.class,()->importer.discard("session-b","admin",ticket.token()));
+        importer.discard("session-a","admin",ticket.token());
+        assertThrows(com.ess.common.exception.BusinessException.class,()->importer.discard("session-a","admin",ticket.token()));
+    }
+
+    @Test void bulkApplyUsesSharedGateAndWritesLockedAccountsAndAuditExactlyOnce() {
+        var users=mock(com.ess.modules.auth.repository.UserRepository.class);
+        var roles=mock(com.ess.modules.auth.repository.RoleRepository.class);
+        var students=mock(com.ess.modules.student.repository.StudentRepository.class);
+        var teachers=mock(com.ess.modules.lecturer.repository.InvigilatorRepository.class);
+        var audit=mock(com.ess.modules.admin.repository.AuditLogRepository.class);
+        var passwords=mock(org.springframework.security.crypto.password.PasswordEncoder.class);
+        var gate=mock(com.ess.modules.constraint.timeblock.ScheduleTimeBlockService.class);
+        var importer=new UserService.BulkAccountImport(users,roles,students,teachers,audit,passwords);
+        org.springframework.test.util.ReflectionTestUtils.setField(importer,"schedulingGate",gate);
+        var adminRole=new com.ess.modules.auth.entity.Role(1L,"ROLE_ADMIN");
+        var studentRole=new com.ess.modules.auth.entity.Role(4L,"ROLE_STUDENT");
+        var admin=com.ess.modules.auth.entity.User.builder().id(1L).role(adminRole).username("admin").build();
+        when(roles.lockAccountIdentifierNamespace()).thenReturn(java.util.Optional.of(adminRole));
+        when(roles.findByRoleName("ROLE_STUDENT")).thenReturn(java.util.Optional.of(studentRole));
+        when(users.findByUsername("admin")).thenReturn(java.util.Optional.of(admin));
+        when(users.findByIdForUpdate(1L)).thenReturn(java.util.Optional.of(admin));
+        when(students.findByStudentCode("00123")).thenReturn(java.util.Optional.of(
+                com.ess.modules.student.entity.Student.builder().studentCode("00123").fullName("Fixture").build()));
+        when(students.findByStudentCode("00124")).thenReturn(java.util.Optional.of(
+                com.ess.modules.student.entity.Student.builder().studentCode("00124").fullName("Fixture 2").build()));
+        when(passwords.encode(anyString())).thenAnswer(inv -> "hash-"+inv.<String>getArgument(0).hashCode());
+        var first=new UserService.BulkAccountImport.Row(UserService.BulkAccountImport.Kind.SINH_VIEN,2,"00123","student@example.invalid");
+        var second=new UserService.BulkAccountImport.Row(UserService.BulkAccountImport.Kind.SINH_VIEN,3,"00124","other@example.invalid");
+        var ticket=importer.preview("session","admin",List.of(first,second));
+        assertTrue(ticket.preview().clean());
+        verifyNoInteractions(gate,roles,audit,passwords);
+        assertEquals(2,importer.apply("session","admin",ticket.token(),"127.0.0.1"));
+        var ordered=inOrder(gate,roles,users,audit);
+        ordered.verify(gate).lockForMutation();
+        ordered.verify(roles).lockAccountIdentifierNamespace();
+        ordered.verify(users).saveAllAndFlush(argThat(list -> {
+            var captured=new java.util.ArrayList<com.ess.modules.auth.entity.User>();
+            list.forEach(captured::add);
+            return captured.size()==2 && captured.stream().allMatch(u -> u.isLocked() &&
+                    "ROLE_STUDENT".equals(u.getRole().getRoleName()));
+        }));
+        ordered.verify(audit).save(argThat(entry -> entry.getAction().equals("IMPORT_ACCOUNTS") &&
+                entry.getAfterStateJson().contains("\"created\":2") && !entry.getAfterStateJson().contains("@")));
+        ordered.verify(users).flush();
+        var secrets=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(passwords,times(2)).encode(secrets.capture());
+        assertNotEquals(secrets.getAllValues().get(0),secrets.getAllValues().get(1));
+        assertThrows(com.ess.common.exception.BusinessException.class,()->importer.apply("session","admin",ticket.token(),"127.0.0.1"));
+    }
+
 }

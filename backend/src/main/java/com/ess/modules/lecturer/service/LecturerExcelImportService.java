@@ -24,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -104,10 +105,14 @@ public class LecturerExcelImportService {
         return validateWorkbook(file).validation();
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public ExcelImportResultDTO importLecturersFromExcel(MultipartFile file) {
         lockSchedulingPolicy();
-        var plan = validateWorkbook(file); // re-read current DB and workbook after taking the gate
+        if (roleRepository != null)
+            roleRepository.lockAccountIdentifierNamespace().orElseThrow(() -> new BusinessException(503,"Thiếu khóa định danh tài khoản."));
+        // Acquire the namespace before the first managed User read; READ_COMMITTED alone
+        // cannot refresh a managed User in Hibernate's first-level cache.
+        var plan = validateWorkbook(file);
         var validation = plan.validation();
         if (!validation.clean()) {
             triggerRollbackIfActive();
@@ -272,7 +277,12 @@ public class LecturerExcelImportService {
             }
         }
         if (!newUsers.isEmpty()) {
+            List<String> identifiers=new ArrayList<>();
+            for (User user:newUsers) { identifiers.add(user.getUsername()); identifiers.add(user.getEmail()); }
+            UserRepository.checkNewIdentifiers(userRepository, identifiers);
             userRepository.saveAll(newUsers);
+            userRepository.flush();
+            UserRepository.checkPersistedCrossColumnIdentifiers(userRepository, identifiers);
         }
     }
 

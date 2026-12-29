@@ -163,6 +163,10 @@ class StudentServiceTest {
         assertThat(response.getFailedRows()).isZero();
         assertThat(response.getErrors()).isEmpty();
 
+        var accountOrder=org.mockito.Mockito.inOrder(accountProvisioning);
+        accountOrder.verify(accountProvisioning).lockIdentifierNamespaceForImport();
+        accountOrder.verify(accountProvisioning).conflictingStudentCodes(anyCollection());
+        accountOrder.verify(accountProvisioning).provision(anyCollection());
         verify(studentRepository, times(1)).findByStudentCodeIn(anyCollection());
         verify(studentEnrollmentRepository, times(1)).findBySemesterId(SEMESTER_ID);
         verify(studentRepository).saveAll(anyCollection());
@@ -525,6 +529,10 @@ class StudentServiceTest {
         int importedCount = studentService.importStudentsFromExcel(csvFile);
 
         assertEquals(2, importedCount);
+        var accountOrder=org.mockito.Mockito.inOrder(accountProvisioning);
+        accountOrder.verify(accountProvisioning).lockIdentifierNamespaceForImport();
+        accountOrder.verify(accountProvisioning).conflictingStudentCodes(anyCollection());
+        accountOrder.verify(accountProvisioning).provision(anyCollection());
         verify(studentRepository).saveAll(anyCollection());
         verify(studentEnrollmentRepository).saveAll(anyCollection());
     }
