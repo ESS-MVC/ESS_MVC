@@ -152,4 +152,50 @@ class SectionAwarePreflightTest {
         verifyNoInteractions(hard);
     }
 
+    @Test void essayStaffingPreflightUsesActualDepartmentAndFacultyPolicy() {
+        var planning = mock(SectionAwarePlanningService.class);
+        var teachers = mock(InvigilatorRepository.class);
+        var rooms = mock(RoomRepository.class);
+        var request = ScheduleRequestDTO.builder().academicTerm("QA-HC07").build();
+        var subject = Subject.builder().id(51L).subjectCode("QA-ESSAY").faculty("CNTT")
+                .examFormat("ESSAY").specialRoomRequirement("NONE").build();
+        var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), 51L, "QA-LHP", 1L, 1, true, Set.of(), Set.of("S1"));
+        when(planning.demand(request)).thenReturn(List.of(new SectionDemandCompiler.Demand(snapshot, subject,
+                List.of(Student.builder().studentCode("S1").build()), Set.of())));
+        when(rooms.findAll()).thenReturn(List.of(Room.builder().id(55L).capacity(20).roomType("STANDARD").isActive(true).build()));
+        var one = Invigilator.builder().id(1L).facultyId(1L).departmentId(10L).isActive(true).build();
+        var sameDepartment = Invigilator.builder().id(2L).facultyId(1L).departmentId(10L).isActive(true).build();
+        var wrongFaculty = Invigilator.builder().id(3L).facultyId(2L).departmentId(20L).isActive(true).build();
+        var valid = Invigilator.builder().id(4L).facultyId(1L).departmentId(20L).isActive(true).build();
+        when(teachers.findAll()).thenReturn(List.of(one, sameDepartment, wrongFaculty));
+        var preflight = new SectionAwarePreflight(planning, teachers, rooms, new HardConstraintValidator());
+        var warnings = preflight.inspect(request);
+        assertEquals(1, warnings.size());
+        assertEquals("STAFFING", warnings.getFirst().getCategory());
+        assertEquals(2, warnings.getFirst().getDeficitCount());
+        when(teachers.findAll()).thenReturn(List.of(one, sameDepartment, wrongFaculty, valid));
+        assertTrue(preflight.inspect(request).isEmpty());
+    }
+
+    @Test void explicitLegacyAuditoriumRequirementCannotBeRescuedByExistingAuditorium() {
+        var planning = mock(SectionAwarePlanningService.class);
+        var teachers = mock(InvigilatorRepository.class);
+        var rooms = mock(RoomRepository.class);
+        var request = ScheduleRequestDTO.builder().academicTerm("QA-LEGACY").build();
+        var subject = Subject.builder().id(61L).subjectCode("QA-LEGACY").faculty("CNTT")
+                .examFormat("MULTIPLE_CHOICE").specialRoomRequirement("AUDITORIUM").build();
+        var snapshot = new SectionSnapshot(7L, request.getAcademicTerm(), 61L, "QA-LHP", 1L, 1, true, Set.of(), Set.of("S1"));
+        when(planning.demand(request)).thenReturn(List.of(new SectionDemandCompiler.Demand(snapshot, subject,
+                List.of(Student.builder().studentCode("S1").build()), Set.of())));
+        when(rooms.findAll()).thenReturn(List.of(Room.builder().id(55L).capacity(200).roomType("AUDITORIUM").isActive(true).build(),
+                Room.builder().id(56L).capacity(20).roomType("STANDARD").isActive(true).build()));
+        when(teachers.findAll()).thenReturn(List.of(Invigilator.builder().id(1L).facultyId(1L).isActive(true).build()));
+        var preflight = new SectionAwarePreflight(planning, teachers, rooms, new HardConstraintValidator());
+        var warnings = preflight.inspect(request);
+        assertEquals(1, warnings.size());
+        assertEquals("ROOM_REQUIREMENT", warnings.getFirst().getCategory());
+        assertEquals("ERROR", warnings.getFirst().getSeverity());
+        assertEquals("/dashboard/subjects", warnings.getFirst().getTargetRoute());
+    }
+
 }

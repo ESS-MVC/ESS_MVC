@@ -111,25 +111,45 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
         ExamSchedule schedule = examScheduleRepository.findById(scheduleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đợt lịch thi với ID: " + scheduleId));
 
+        int mcqProctors = ExamStaffingPolicy.mcqProctorsForSchedule(schedule);
+        List<ExamSession> scheduleSessions = safeList(examSessionRepository.findByExamScheduleId(scheduleId));
+        if (scheduleSessions.isEmpty()) return List.of();
+
+        // A saved version is not a new generation request. Use only its persisted
+        // subjects and distinct roster; do not import unrelated current catalog or term demand.
+        Map<Long, Subject> subjectById = new java.util.LinkedHashMap<>();
+        Map<String, Set<String>> rosterBySubject = new HashMap<>();
+        for (ExamSession session : scheduleSessions) {
+            Subject subject = session.getSubject();
+            if (subject == null) continue;
+            subjectById.putIfAbsent(subject.getId(), subject);
+            if (subject.getSubjectCode() == null) continue;
+            Set<String> roster = rosterBySubject.computeIfAbsent(
+                    subject.getSubjectCode().trim().toUpperCase(Locale.ROOT), ignored -> new HashSet<>());
+            for (var registration : safeList(session.getRegistrations())) {
+                if (registration != null && registration.getMssv() != null && !registration.getMssv().isBlank()) {
+                    roster.add(registration.getMssv().trim().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        Map<String, Integer> savedCounts = new HashMap<>();
+        rosterBySubject.forEach((code, roster) -> savedCounts.put(code, roster.size()));
+
         List<Room> activeRooms = filterActiveRooms(safeList(roomRepository.findAll()), null);
-        List<Subject> allSubjects = safeList(subjectRepository.findAll());
         List<Invigilator> activeInvigilators = safeList(invigilatorRepository.findAll()).stream()
                 .filter(Invigilator::isActive)
                 .toList();
         List<LecturerBusyTime> allBusyTimes = safeList(lecturerBusyTimeRepository.findAll());
-        List<ExamSession> scheduleSessions = safeList(examSessionRepository.findByExamScheduleId(scheduleId));
-        Map<String, Integer> eligibleCountsBySubject = loadEligibleEnrollmentCounts(schedule.getAcademicTerm());
-
         return runAnalysis(
                 activeRooms,
-                allSubjects,
+                new ArrayList<>(subjectById.values()),
                 activeInvigilators,
                 allBusyTimes,
                 scheduleSessions,
                 schedule.getStartDate(),
                 schedule.getEndDate(),
-                eligibleCountsBySubject,
-                schedule.getPolicyVersion() == ExamStaffingPolicy.CAMPUS_TWO_MCQ_POLICY ? 2 : 1,
+                savedCounts,
+                mcqProctors,
                 false
         );
     }
@@ -197,7 +217,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
         activeRooms = activeRooms.stream().filter(room -> ExamRoomPolicy.roomMatches(ExamRoomPolicy.RoomNeed.ANY,room)).toList();
 
         if (activeRooms.isEmpty()) {
-            int totalDemand = subjects.stream().mapToInt(s -> Math.max(0, s.getExpectedStudents())).sum();
+            int totalDemand = admission
+                    ? subjects.stream().mapToInt(s -> Math.max(0, s.getExpectedStudents())).sum()
+                    : eligibleCountsBySubject.values().stream().mapToInt(Integer::intValue).sum();
             items.add(BottleneckItemDTO.builder()
                     .severity(SEVERITY_ERROR)
                     .category("ROOM")
@@ -214,7 +236,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
             return items;
         }
 
-        int maxRoomStaffing = subjects.stream().mapToInt(ExamStaffingPolicy::requiredProctors).max().orElse(0);
+        int maxRoomStaffing = subjects.stream().mapToInt(subject -> ExamStaffingPolicy.requiredProctors(subject, mcqProctors)).max().orElse(0);
         if (activeInvigilators.size() < maxRoomStaffing) {
             int deficit = maxRoomStaffing - activeInvigilators.size();
             items.add(BottleneckItemDTO.builder()
@@ -240,18 +262,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                 .sorted(Comparator.comparingInt(Room::getCapacity).reversed())
                 .toList();
         List<Room> labRooms = activeRooms.stream().filter(ExamRoomPolicy::isLabRoom).toList();
-        List<Room> specialRooms = activeRooms.stream().filter(ExamRoomPolicy::isSpecialRoom).toList();
-        List<Room> drawingRooms = activeRooms.stream().filter(ExamRoomPolicy::isDrawingRoom).toList();
-        int totalDrawingCapacity = drawingRooms.stream().mapToInt(Room::getCapacity).sum();
-        int avgDrawingCapacity = drawingRooms.isEmpty()
-                ? DEFAULT_LAB_ROOM_CAPACITY : Math.max(1, totalDrawingCapacity / drawingRooms.size());
-
         int totalLabCapacity = labRooms.stream().mapToInt(Room::getCapacity).sum();
-        int totalSpecialCapacity = specialRooms.stream().mapToInt(Room::getCapacity).sum();
         // An unrestricted subject (RoomNeed.ANY) may use any active allowed room, including a LAB.
         int totalUnrestrictedCapacity = activeRooms.stream().mapToInt(Room::getCapacity).sum();
-        int avgLabCapacity = labRooms.isEmpty() ? DEFAULT_LAB_ROOM_CAPACITY : Math.max(1, totalLabCapacity / labRooms.size());
-        int avgSpecialCapacity = specialRooms.isEmpty() ? DEFAULT_LAB_ROOM_CAPACITY : Math.max(1, totalSpecialCapacity / specialRooms.size());
         int avgUnrestrictedCapacity = Math.max(1, totalUnrestrictedCapacity / activeRooms.size());
 
         int availableDays = countAvailableExamDays(startDate, endDate);
@@ -282,9 +295,9 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     ? subject.getSubjectCode().trim().toUpperCase(Locale.ROOT) : "";
             Integer eligibleCount = eligibleCountsBySubject != null ? eligibleCountsBySubject.get(subjKey) : null;
             // Thống nhất quy tắc tính sĩ số với Solver: ưu tiên số sinh viên đủ điều kiện đăng ký thực tế của học kỳ nếu > 0
-            int demand = (eligibleCount != null && eligibleCount > 0)
-                    ? eligibleCount
-                    : Math.max(0, subject.getExpectedStudents());
+            int demand = admission
+                    ? (eligibleCount != null && eligibleCount > 0 ? eligibleCount : Math.max(0, subject.getExpectedStudents()))
+                    : (eligibleCount == null ? 0 : eligibleCount);
             var roomNeed = ExamRoomPolicy.roomNeed(subject);
             boolean strictLab = roomNeed == ExamRoomPolicy.RoomNeed.PRACTICAL_LAB || roomNeed == ExamRoomPolicy.RoomNeed.LAB;
             boolean labRequired = strictLab || roomNeed == ExamRoomPolicy.RoomNeed.COMPUTER_ROOM;
@@ -292,7 +305,6 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
             int subjectLabCapacity = subjectLabRooms.stream().mapToInt(Room::getCapacity).sum();
             int subjectAvgLabCapacity = subjectLabRooms.isEmpty() ? DEFAULT_LAB_ROOM_CAPACITY : Math.max(1,subjectLabCapacity / subjectLabRooms.size());
             String labLabel = strictLab ? "phòng TH (LAB)" : "phòng máy tính (COMPUTER_ROOM)";
-            boolean specialRoomRequired = roomNeed == ExamRoomPolicy.RoomNeed.SPECIAL;
             int staffingShiftLimit = 1;
 
             if (roomNeed == ExamRoomPolicy.RoomNeed.CONFLICTING) {
@@ -307,40 +319,24 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                         .recommendation("Sửa hình thức thi hoặc yêu cầu phòng phù hợp cho môn " + subject.getSubjectCode() + ".")
                         .targetRoute("/dashboard/subjects")
                         .build());
-            } else if (roomNeed == ExamRoomPolicy.RoomNeed.DRAWING) {
-                if (drawingRooms.isEmpty() || demand > totalDrawingCapacity) {
-                    int deficit = drawingRooms.isEmpty() ? Math.max(demand, 1) : demand - totalDrawingCapacity;
-                    items.add(BottleneckItemDTO.builder()
-                            .severity(SEVERITY_ERROR)
-                            .category("ROOM")
-                            .subjectCode(subject.getSubjectCode())
-                            .subjectName(subject.getSubjectName())
-                            .deficitCount(deficit)
-                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
-                            .missingRooms((int) Math.ceil((double) deficit / avgDrawingCapacity))
-                            .slotLabel("Toàn kỳ thi")
-                            .message("[HC-08] Không đủ phòng vẽ (DRAWING) cho môn " + subject.getSubjectCode()
-                                    + " (thiếu " + deficit + " chỗ).")
-                            .recommendation("Bổ sung phòng vẽ (DRAWING) khả dụng; không dùng phòng máy thay thế.")
-                            .targetRoute("/dashboard/rooms")
-                            .build());
-                }
             } else if (labRequired) {
                 if (subjectLabRooms.isEmpty()) {
-                    int effectiveDemand = demand > 0 ? demand : DEFAULT_LAB_ROOM_CAPACITY;
-                    int missingLabRooms = (int) Math.ceil((double) effectiveDemand / DEFAULT_LAB_ROOM_CAPACITY);
+                    boolean emptySavedRoster = !admission && demand == 0;
+                    int effectiveDemand = demand > 0 ? demand : (admission ? DEFAULT_LAB_ROOM_CAPACITY : 0);
+                    int missingLabRooms = Math.max(1, (int) Math.ceil((double) effectiveDemand / DEFAULT_LAB_ROOM_CAPACITY));
                     items.add(BottleneckItemDTO.builder()
                             .severity(SEVERITY_ERROR)
                             .category("ROOM")
                             .subjectCode(subject.getSubjectCode())
                             .subjectName(subject.getSubjectName())
-                            .deficitCount(effectiveDemand)
-                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
+                            .deficitCount(emptySavedRoster ? missingLabRooms : effectiveDemand)
+                            .deficitUnit(emptySavedRoster ? "phòng" : (demand > 0 ? "chỗ ngồi" : null))
                             .missingRooms(missingLabRooms)
                             .slotLabel("Toàn kỳ thi")
                             .message("Không có " + labLabel + " khả dụng cho môn "
-                                    + subject.getSubjectCode() + " (thiếu " + missingLabRooms + " " + labLabel + ", "
-                                    + effectiveDemand + " chỗ).")
+                                    + subject.getSubjectCode() + (emptySavedRoster
+                                    ? " (thiếu loại phòng phù hợp; phương án chưa có danh sách thí sinh)."
+                                    : " (thiếu " + missingLabRooms + " " + labLabel + ", " + effectiveDemand + " chỗ)."))
                             .recommendation("Bổ sung tối thiểu " + missingLabRooms
                                     + " " + labLabel + " đạt chuẩn HC-08 trước khi xếp lịch.")
                             .targetRoute("/dashboard/rooms")
@@ -392,44 +388,6 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     }
                 } else if (demand > 0) {
                     totalRequiredLabShifts += 1;
-                }
-            } else if (specialRoomRequired) {
-                if (specialRooms.isEmpty()) {
-                    int effectiveDemand = demand > 0 ? demand : DEFAULT_LAB_ROOM_CAPACITY;
-                    int missingRooms = (int) Math.ceil((double) effectiveDemand / DEFAULT_LAB_ROOM_CAPACITY);
-                    items.add(BottleneckItemDTO.builder()
-                            .severity(SEVERITY_ERROR)
-                            .category("ROOM")
-                            .subjectCode(subject.getSubjectCode())
-                            .subjectName(subject.getSubjectName())
-                            .deficitCount(effectiveDemand)
-                            .deficitUnit(demand > 0 ? "chỗ ngồi" : null)
-                            .missingRooms(missingRooms)
-                            .slotLabel("Toàn kỳ thi")
-                            .message("Không có phòng đặc thù (LAB/COMPUTER_ROOM/AUDITORIUM) khả dụng cho môn "
-                                    + subject.getSubjectCode() + " (thiếu " + effectiveDemand + " chỗ).")
-                            .recommendation("Bổ sung phòng đặc thù (LAB, COMPUTER_ROOM hoặc AUDITORIUM) đạt chuẩn HC-08.")
-                            .targetRoute("/dashboard/rooms")
-                            .build());
-                } else if (demand > totalSpecialCapacity) {
-                    int deficitSeats = demand - totalSpecialCapacity;
-                    int missingRooms = (int) Math.ceil((double) deficitSeats / avgSpecialCapacity);
-                    items.add(BottleneckItemDTO.builder()
-                            .severity(SEVERITY_ERROR)
-                            .category("ROOM")
-                            .subjectCode(subject.getSubjectCode())
-                            .subjectName(subject.getSubjectName())
-                            .deficitCount(deficitSeats)
-                            .deficitUnit("chỗ ngồi")
-                            .missingRooms(missingRooms)
-                            .slotLabel("Toàn kỳ thi")
-                            .message("Môn " + subject.getSubjectCode() + " có " + demand
-                                    + " sinh viên nhưng tổng sức chứa phòng đặc thù chỉ đạt "
-                                    + totalSpecialCapacity + " (thiếu " + deficitSeats + " chỗ).")
-                            .recommendation("Bổ sung thêm khoảng " + missingRooms
-                                    + " phòng đặc thù (LAB/COMPUTER_ROOM/AUDITORIUM) hoặc chia đợt thi.")
-                            .targetRoute("/dashboard/rooms")
-                            .build());
                 }
             } else if (demand > 0 && demand > totalUnrestrictedCapacity) {
                 int deficitSeats = demand - totalUnrestrictedCapacity;
@@ -566,9 +524,12 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     .build());
         }
 
-        int totalDutyQuota = activeInvigilators.stream().mapToInt(i -> Math.max(0, i.getMaxDutySlots())).sum();
-        if (!activeInvigilators.isEmpty() && totalRequiredProctorSlots > totalDutyQuota) {
-            int deficit = totalRequiredProctorSlots - totalDutyQuota;
+        // The planner and validator treat a non-positive legacy quota as unlimited.
+        // A finite aggregate bound is safe only if every active teacher has a finite quota.
+        boolean unlimitedQuota = activeInvigilators.stream().anyMatch(i -> i.getMaxDutySlots() <= 0);
+        long totalDutyQuota = activeInvigilators.stream().mapToLong(i -> Math.max(0, i.getMaxDutySlots())).sum();
+        if (!activeInvigilators.isEmpty() && !unlimitedQuota && totalRequiredProctorSlots > totalDutyQuota) {
+            int deficit = Math.toIntExact(totalRequiredProctorSlots - totalDutyQuota);
             items.add(BottleneckItemDTO.builder()
                     .severity(SEVERITY_ERROR)
                     .category("PROCTOR")

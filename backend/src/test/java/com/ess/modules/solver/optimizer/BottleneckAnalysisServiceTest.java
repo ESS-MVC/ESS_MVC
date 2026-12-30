@@ -630,19 +630,177 @@ class BottleneckAnalysisServiceTest {
                 .startDate(LocalDate.of(2026, 12, 14))
                 .endDate(LocalDate.of(2026, 12, 19))
                 .build();
-        Room r1 = Room.builder().id(1L).roomCode("A1-101").capacity(50).roomType("STANDARD").isActive(true).build();
         when(examScheduleRepository.findById(5L)).thenReturn(Optional.of(schedule));
         when(examScheduleRepository.findById(999L)).thenReturn(Optional.empty());
-        when(roomRepository.findAll()).thenReturn(List.of(r1));
-        when(subjectRepository.findAll()).thenReturn(Collections.emptyList());
-        when(invigilatorRepository.findAll()).thenReturn(ampleInvigilators);
         when(examSessionRepository.findByExamScheduleId(5L)).thenReturn(Collections.emptyList());
 
         List<BottleneckItemDTO> items = bottleneckService.analyzeBottlenecksForSchedule(5L);
 
         assertNotNull(items);
         assertTrue(items.isEmpty());
+        verifyNoInteractions(roomRepository, subjectRepository, invigilatorRepository, lecturerBusyTimeRepository);
         assertThrows(ResourceNotFoundException.class, () -> bottleneckService.analyzeBottlenecksForSchedule(999L));
+    }
+
+    @Test
+    void savedVersionUsesItsOwnSubjectsAndPersistedRosterRatherThanTermWideCatalogDemand() {
+        var schedule = ExamSchedule.builder().id(71L).academicTerm("QA-TERM").status("DRAFT")
+                .policyVersion(2).startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var subject = Subject.builder().id(11L).subjectCode("QA-MCQ").subjectName("QA MCQ")
+                .faculty("CNTT").examFormat("MULTIPLE_CHOICE").expectedStudents(500).build();
+        var unrelated = Subject.builder().id(12L).subjectCode("QA-LEGACY").subjectName("QA legacy")
+                .faculty("CNTT").examFormat("ESSAY").specialRoomRequirement("AUDITORIUM").expectedStudents(80).build();
+        var room = Room.builder().id(11L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var teacher = Invigilator.builder().id(11L).facultyId(1L).maxDutySlots(1).isActive(true).build();
+        var session = ExamSession.builder().id(72L).examSchedule(schedule).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(1).invigilators(List.of(teacher))
+                .registrations(List.of(StudentRegistration.builder().mssv("QA-S1").build(),
+                        StudentRegistration.builder().mssv("QA-S2").build())).build();
+        var enrollments = mock(com.ess.modules.student.repository.StudentEnrollmentRepository.class);
+        bottleneckService.setStudentEnrollmentRepository(enrollments);
+        lenient().when(subjectRepository.findAll()).thenReturn(List.of(subject, unrelated));
+        lenient().when(enrollments.findAll()).thenReturn(java.util.stream.IntStream.range(0, 80)
+                .mapToObj(i -> com.ess.modules.student.entity.StudentEnrollment.builder().studentCode("OTHER-" + i)
+                        .subjectCode("QA-MCQ").semesterId("QA-TERM").isEligible(true).build()).toList());
+        when(examScheduleRepository.findById(71L)).thenReturn(Optional.of(schedule));
+        when(examSessionRepository.findByExamScheduleId(71L)).thenReturn(List.of(session));
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(teacher));
+
+        var warnings = bottleneckService.analyzeBottlenecksForSchedule(71L);
+        assertTrue(warnings.isEmpty(), () -> warnings.stream().map(BottleneckItemDTO::getSubjectCode).toList().toString());
+        verifyNoInteractions(subjectRepository, enrollments);
+    }
+
+    @Test
+    void savedMcq2WithEmptyLegacyRosterStillReportsTheCorrectGlobalStaffingRequirement() {
+        var schedule = ExamSchedule.builder().id(81L).status("DRAFT").policyVersion(3)
+                .startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var subject = Subject.builder().id(21L).subjectCode("QA-MCQ2").faculty("CNTT")
+                .examFormat("MULTIPLE_CHOICE").expectedStudents(500).build();
+        var room = Room.builder().id(11L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var teacher = Invigilator.builder().id(11L).facultyId(1L).maxDutySlots(10).isActive(true).build();
+        var session = ExamSession.builder().id(82L).examSchedule(schedule).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(1).build();
+        lenient().when(subjectRepository.findAll()).thenReturn(List.of(subject));
+        when(examScheduleRepository.findById(81L)).thenReturn(Optional.of(schedule));
+        when(examSessionRepository.findByExamScheduleId(81L)).thenReturn(List.of(session));
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(teacher));
+        var warnings = bottleneckService.analyzeBottlenecksForSchedule(81L);
+        var globalStaffing = warnings.stream().filter(i -> "ALL".equals(i.getSubjectCode())
+                && "PROCTOR".equals(i.getCategory())).findFirst().orElseThrow(() -> new AssertionError("Expected global MCQ2 staffing warning"));
+        assertFalse(warnings.stream().anyMatch(i -> "ROOM".equals(i.getCategory())), "zero persisted roster must not become catalog demand");
+        assertEquals(1, globalStaffing.getDeficitCount());
+        assertEquals("ERROR", globalStaffing.getSeverity());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void unlimitedLegacyDutyQuotaDoesNotProduceAnArtificialTotalQuotaShortage(int legacyQuota) {
+        var room = Room.builder().id(11L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var subject = Subject.builder().id(31L).subjectCode("QA-ESSAY").faculty("CNTT")
+                .examFormat("ESSAY").expectedStudents(3).build();
+        var teacher1 = Invigilator.builder().id(11L).facultyId(1L).departmentId(10L).maxDutySlots(legacyQuota).isActive(true).build();
+        var teacher2 = Invigilator.builder().id(12L).facultyId(1L).departmentId(20L).maxDutySlots(1).isActive(true).build();
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(subjectRepository.findAll()).thenReturn(List.of(subject));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(teacher1, teacher2));
+        var warnings = bottleneckService.analyzeBottlenecks(request);
+        assertFalse(warnings.stream().anyMatch(i -> "PROCTOR_QUOTA".equals(i.getSubjectCode())));
+    }
+
+    @Test
+    void savedSiblingVersionsDoNotShareDemandAndActualRoomOverflowRetainsFocus() {
+        var first = ExamSchedule.builder().id(91L).academicTerm("QA-TERM").status("DRAFT").policyVersion(2)
+                .startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var second = ExamSchedule.builder().id(92L).academicTerm("QA-TERM").status("DRAFT").policyVersion(2)
+                .startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var subject = Subject.builder().id(41L).subjectCode("QA-X").faculty("CNTT")
+                .examFormat("MULTIPLE_CHOICE").expectedStudents(300).build();
+        var room = Room.builder().id(43L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var teacher = Invigilator.builder().id(11L).facultyId(1L).maxDutySlots(10).isActive(true).build();
+        var small = ExamSession.builder().id(93L).examSchedule(first).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(1).registrations(java.util.stream.IntStream.range(0, 6)
+                        .mapToObj(i -> StudentRegistration.builder().mssv("QA-" + i).build()).toList()).build();
+        var smallSecond = ExamSession.builder().id(94L).examSchedule(first).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(2).registrations(java.util.stream.IntStream.range(2, 8)
+                        .mapToObj(i -> StudentRegistration.builder().mssv("qa-" + i).build()).toList()).build();
+        var large = ExamSession.builder().id(95L).examSchedule(second).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(1).registrations(java.util.stream.IntStream.range(0, 11)
+                        .mapToObj(i -> StudentRegistration.builder().mssv("QA-" + i).build()).toList()).build();
+        when(examScheduleRepository.findById(91L)).thenReturn(Optional.of(first));
+        when(examScheduleRepository.findById(92L)).thenReturn(Optional.of(second));
+        when(examSessionRepository.findByExamScheduleId(91L)).thenReturn(List.of(small, smallSecond));
+        when(examSessionRepository.findByExamScheduleId(92L)).thenReturn(List.of(large));
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(invigilatorRepository.findAll()).thenReturn(List.of(teacher));
+        // Eight distinct students, not twelve registration rows. This is a resource diagnostic;
+        // exam publication still independently rejects duplicate assignments.
+        assertTrue(bottleneckService.analyzeBottlenecksForSchedule(91L).isEmpty());
+        var warning = bottleneckService.analyzeBottlenecksForSchedule(92L).stream()
+                .filter(i -> i.getExamDate() != null && "ROOM".equals(i.getCategory())).findFirst().orElseThrow();
+        assertEquals(1, warning.getDeficitCount());
+        assertTrue(warning.getTargetRoute().contains("scheduleId=92"));
+        assertTrue(warning.getTargetRoute().contains("focusRoomId=43"));
+    }
+
+    @Test
+    void unsupportedSavedPolicyCannotSilentlyBecomeMcq1() {
+        when(examScheduleRepository.findById(76L)).thenReturn(Optional.of(ExamSchedule.builder()
+                .id(76L).policyVersion(99).build()));
+        assertThrows(com.ess.common.exception.BusinessException.class,
+                () -> bottleneckService.analyzeBottlenecksForSchedule(76L));
+        verifyNoInteractions(examSessionRepository, roomRepository, subjectRepository, invigilatorRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LAB", "COMPUTER_ROOM"})
+    void savedEmptyRosterMissingRequiredRoomReportsOneRoomNotInventedSeats(String roomType) {
+        var schedule = ExamSchedule.builder().id(79L).status("DRAFT").policyVersion(2)
+                .startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var subject = Subject.builder().id(73L).subjectCode("QA-EMPTY").faculty("CNTT").examFormat("MULTIPLE_CHOICE")
+                .specialRoomRequirement(roomType).expectedStudents(500).build();
+        var room = Room.builder().id(75L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var session = ExamSession.builder().id(80L).examSchedule(schedule).subject(subject).room(room)
+                .examDate(request.getStartDate()).timeSlot(1).build();
+        when(examScheduleRepository.findById(79L)).thenReturn(Optional.of(schedule));
+        when(examSessionRepository.findByExamScheduleId(79L)).thenReturn(List.of(session));
+        when(roomRepository.findAll()).thenReturn(List.of(room));
+        when(invigilatorRepository.findAll()).thenReturn(ampleInvigilators);
+        var warning = bottleneckService.analyzeBottlenecksForSchedule(79L).stream()
+                .filter(i -> "QA-EMPTY".equals(i.getSubjectCode()) && "ROOM".equals(i.getCategory()))
+                .findFirst().orElseThrow();
+        assertEquals("ERROR", warning.getSeverity());
+        assertEquals(1, warning.getMissingRooms());
+        assertEquals(1, warning.getDeficitCount());
+        assertEquals("phòng", warning.getDeficitUnit());
+        assertFalse(warning.getMessage().contains("40 chỗ"));
+        assertFalse(warning.getMessage().contains("500 chỗ"));
+        assertTrue(warning.getMessage().contains(roomType));
+    }
+
+    @Test
+    void selectedLegacyExplicitRoomRequirementRemainsAConflictWithoutSuggestingProhibitedRoomTypes() {
+        var schedule = ExamSchedule.builder().id(77L).status("DRAFT").policyVersion(2)
+                .startDate(request.getStartDate()).endDate(request.getEndDate()).build();
+        var subject = Subject.builder().id(71L).subjectCode("QA-LEGACY").faculty("CNTT").examFormat("ESSAY")
+                .specialRoomRequirement("AUDITORIUM").expectedStudents(300).build();
+        var room = Room.builder().id(73L).roomCode("QA-ROOM").roomType("STANDARD").capacity(10).isActive(true).build();
+        var legacy = Room.builder().id(74L).roomCode("QA-AUD").roomType("AUDITORIUM").capacity(500).isActive(true).build();
+        var session = ExamSession.builder().id(78L).examSchedule(schedule).subject(subject).room(legacy)
+                .examDate(request.getStartDate()).timeSlot(1).registrations(List.of(StudentRegistration.builder().mssv("QA1").build())).build();
+        when(examScheduleRepository.findById(77L)).thenReturn(Optional.of(schedule));
+        when(examSessionRepository.findByExamScheduleId(77L)).thenReturn(List.of(session));
+        when(roomRepository.findAll()).thenReturn(List.of(room, legacy));
+        when(invigilatorRepository.findAll()).thenReturn(ampleInvigilators);
+        var warnings = bottleneckService.analyzeBottlenecksForSchedule(77L);
+        var conflict = warnings.stream().filter(i -> "QA-LEGACY".equals(i.getSubjectCode()) && "ROOM".equals(i.getCategory()))
+                .findFirst().orElseThrow();
+        assertEquals("ERROR", conflict.getSeverity());
+        assertTrue(conflict.getMessage().contains("HC-08"));
+        assertEquals("/dashboard/subjects", conflict.getTargetRoute());
+        assertTrue(warnings.stream().noneMatch(i -> i.getRecommendation() != null && i.getRecommendation().contains("AUDITORIUM")));
     }
 
     @Test
