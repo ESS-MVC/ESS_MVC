@@ -44,6 +44,36 @@ class SectionAwarePreflightTest {
         assertEquals("/dashboard/lecturers", staffing.getTargetRoute());
     }
 
+    @Test void roomWarningNamesRequiredCampusTypeAndKeepsMeasuredDeficit() {
+        var request=ScheduleRequestDTO.builder().academicTerm("QA-ROOM").build();
+        for (var format : List.of("COMPUTER_PRACTICE","ORAL","MULTIPLE_CHOICE")) {
+            var planning=mock(SectionAwarePlanningService.class);
+            var hard=mock(HardConstraintValidator.class);
+            var roomRepository=mock(RoomRepository.class);
+            boolean computer="MULTIPLE_CHOICE".equals(format);
+            var subject=Subject.builder().id(1L).subjectCode("QA-ROOM").subjectName("QA room")
+                    .faculty("CNTT").examFormat(format)
+                    .specialRoomRequirement(computer ? "COMPUTER_ROOM" : "NONE").build();
+            var snapshot=new SectionSnapshot(7L,request.getAcademicTerm(),1L,"QA-LHP",1L,1,true,
+                    Set.of(),Set.of("S1"));
+            when(planning.demand(request)).thenReturn(List.of(new SectionDemandCompiler.Demand(snapshot,subject,
+                    List.of(Student.builder().studentCode("S1").build()),Set.of())));
+            when(hard.resolveHc07Requirements(List.of(subject))).thenReturn(Map.of(subject,Hc07DepartmentPolicy.NOT_APPLICABLE));
+            when(roomRepository.findAll()).thenReturn(List.of(Room.builder().id(9L).isActive(true)
+                    .roomType("STANDARD").capacity(100).build()));
+            var preflight=new SectionAwarePreflight(planning,mock(InvigilatorRepository.class),roomRepository,hard);
+            var warning=preflight.inspect(request).stream().filter(a->"ROOM_CAPACITY".equals(a.getCategory()))
+                    .findFirst().orElseThrow();
+            String requirement=computer?"phòng máy tính (COMPUTER_ROOM)":"phòng TH (LAB)";
+            assertTrue(warning.getMessage().contains(requirement));
+            assertTrue(warning.getRecommendation().contains(requirement));
+            assertEquals("ERROR",warning.getSeverity());
+            assertEquals(1,warning.getDeficitCount());
+            assertEquals("chỗ ngồi",warning.getDeficitUnit());
+            assertEquals("/dashboard/rooms",warning.getTargetRoute());
+        }
+    }
+
     @Test void missingSectionIsActionableWarningRatherThanUnexpectedRollback() {
         SectionAwarePlanningService planning=mock(SectionAwarePlanningService.class);
         var request=ScheduleRequestDTO.builder().academicTerm("2028-2029_HK1").organizingFacultyId(1L).build();

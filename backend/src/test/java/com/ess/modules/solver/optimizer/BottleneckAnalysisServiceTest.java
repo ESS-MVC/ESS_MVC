@@ -190,6 +190,7 @@ class BottleneckAnalysisServiceTest {
         assertEquals("LAB_SPLIT", warningItem.getCategory());
         assertEquals(BottleneckAnalysisService.SECURITY_SPLIT_SHIFT_WARNING, warningItem.getRecommendation());
         assertTrue(warningItem.getMessage().contains(BottleneckAnalysisService.SECURITY_SPLIT_SHIFT_WARNING));
+        assertTrue(warningItem.getMessage().contains("3 phòng TH (LAB)"));
         assertFalse(bottleneckService.hasInfeasibleBottlenecks(items));
     }
 
@@ -216,6 +217,8 @@ class BottleneckAnalysisServiceTest {
                 .orElseThrow();
         assertEquals(140, errorItem.getDeficitCount());
         assertTrue(errorItem.getMissingRooms() >= 3);
+        assertTrue(errorItem.getMessage().contains("phòng TH (LAB)"));
+        assertTrue(errorItem.getRecommendation().contains("phòng TH (LAB)"));
     }
 
     @Test
@@ -241,6 +244,8 @@ class BottleneckAnalysisServiceTest {
                 .orElseThrow();
         assertEquals(120, errorItem.getDeficitCount());
         assertEquals(3, errorItem.getMissingRooms());
+        assertTrue(errorItem.getMessage().contains("3 phòng TH (LAB)"));
+        assertTrue(errorItem.getRecommendation().contains("phòng TH (LAB)"));
     }
 
     @Test

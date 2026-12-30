@@ -1,6 +1,7 @@
 package com.ess.mvc.schedule;
 
 import com.ess.common.exception.BusinessException;
+import com.ess.common.enums.RoomType;
 import com.ess.modules.constraint.service.CurrentSoftPenaltyReportService;
 import com.ess.modules.constraint.service.ExamTimeframeService;
 import com.ess.modules.constraint.service.ExamStaffingPolicy;
@@ -271,7 +272,13 @@ public class ScheduleWorkbenchController {
         model.addAttribute("sectionPolicy",sectionPolicy);
         model.addAttribute("sectionMutationReady",sectionMutationReady);
         model.addAttribute("faculties",facultyService.getFaculties());
-        model.addAttribute("rooms", rooms.getAllRooms().stream().filter(room -> Boolean.TRUE.equals(room.getIsActive())).toList());
+        // Historic room types remain visible in catalog and saved schedules, not in new plans.
+        model.addAttribute("rooms", rooms.getAllRooms().stream()
+                .filter(room -> Boolean.TRUE.equals(room.getIsActive()))
+                .filter(room -> room.getRoomType() == RoomType.STANDARD
+                        || room.getRoomType() == RoomType.LAB
+                        || room.getRoomType() == RoomType.COMPUTER_ROOM)
+                .toList());
         return "mvc/schedule/generate";
     }
 

@@ -339,7 +339,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                             .missingRooms(missingLabRooms)
                             .slotLabel("Toàn kỳ thi")
                             .message("Không có " + labLabel + " khả dụng cho môn "
-                                    + subject.getSubjectCode() + " (thiếu " + missingLabRooms + " phòng máy, "
+                                    + subject.getSubjectCode() + " (thiếu " + missingLabRooms + " " + labLabel + ", "
                                     + effectiveDemand + " chỗ).")
                             .recommendation("Bổ sung tối thiểu " + missingLabRooms
                                     + " " + labLabel + " đạt chuẩn HC-08 trước khi xếp lịch.")
@@ -361,12 +361,12 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                                 .deficitCount(deficitSeats)
                                 .deficitUnit("chỗ ngồi")
                                 .missingRooms(missingLabRooms)
-                                .slotLabel("Cần " + neededShifts + " ca phòng máy")
-                                .message("Môn thực hành " + subject.getSubjectCode() + " thiếu " + missingLabRooms
-                                        + " phòng máy (" + deficitSeats + " chỗ), vượt giới hạn "
+                                .slotLabel("Cần " + neededShifts + " ca " + labLabel)
+                                .message("Môn " + subject.getSubjectCode() + " thiếu " + missingLabRooms
+                                        + " " + labLabel + " (" + deficitSeats + " chỗ), vượt giới hạn "
                                         + SLOTS_PER_DAY + " ca liên tiếp/ngày.")
                                 .recommendation("Bổ sung thêm " + missingLabRooms
-                                        + " phòng máy tính hoặc mở rộng khung ngày thi để giải quyết trạng thái Infeasible.")
+                                        + " " + labLabel + " hoặc mở rộng khung ngày thi để giải quyết trạng thái Infeasible.")
                                 .targetRoute("/dashboard/rooms")
                                 .build());
                     } else {
@@ -382,7 +382,7 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                                 .deficitUnit("chỗ ngồi")
                                 .missingRooms(missingLabRooms)
                                 .slotLabel("Chia ít nhất " + neededShifts + " ca liên tiếp")
-                                .message("Thiếu " + missingLabRooms + " phòng máy (" + deficitSeats
+                                .message("Thiếu " + missingLabRooms + " " + labLabel + " (" + deficitSeats
                                         + " chỗ) để thi đồng thời môn " + subject.getSubjectCode()
                                         + "; cần ít nhất " + neededShifts + " ca liên tiếp trong ngày. "
                                         + SECURITY_SPLIT_SHIFT_WARNING + ".")
@@ -555,13 +555,13 @@ public class BottleneckAnalysisServiceImpl implements BottleneckAnalysisService 
                     .severity(SEVERITY_ERROR)
                     .category("ROOM")
                     .subjectCode("LAB_POOL")
-                    .subjectName("Quỹ ca phòng máy toàn kỳ thi")
+                    .subjectName("Quỹ ca phòng chuyên dụng toàn kỳ thi")
                     .deficitCount(deficitSeats)
                     .missingRooms(deficitShifts)
                     .slotLabel("Toàn kỳ thi")
-                    .message("Tổng nhu cầu ca phòng máy (" + totalRequiredLabShifts
+                    .message("Tổng nhu cầu ca phòng chuyên dụng (" + totalRequiredLabShifts
                             + " ca) vượt quá tổng số ca khả dụng của kỳ thi (" + totalAvailableSlots + " ca).")
-                    .recommendation("Bổ sung thêm phòng máy tính hoặc kéo dài số ngày thi.")
+                    .recommendation("Bổ sung phòng đúng loại yêu cầu (LAB hoặc COMPUTER_ROOM) hoặc kéo dài số ngày thi.")
                     .targetRoute("/dashboard/rooms")
                     .build());
         }

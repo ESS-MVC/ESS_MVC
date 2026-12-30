@@ -4,6 +4,8 @@ import com.ess.modules.constraint.service.CurrentSoftPenaltyReportService;
 import com.ess.modules.constraint.service.ExamTimeframeService;
 import com.ess.modules.lecturer.service.FacultyService;
 import com.ess.modules.room.service.RoomService;
+import com.ess.modules.room.dto.RoomDTO;
+import com.ess.common.enums.RoomType;
 import com.ess.modules.schedule.dto.ScheduleComparisonDTO;
 import com.ess.modules.schedule.dto.ScheduleMetricItemDTO;
 import com.ess.modules.schedule.dto.ScheduleMetricItemDTO.DisplayMetric;
@@ -37,9 +39,28 @@ class ScheduleWorkbenchExperienceTest {
     private final CurrentSoftPenaltyReportService soft=mock(CurrentSoftPenaltyReportService.class);
     private final SolverJobCommands jobs=mock(SolverJobCommands.class);
     private final BottleneckAnalysisService bottlenecks=mock(BottleneckAnalysisService.class);
+    private final RoomService rooms=mock(RoomService.class);
     private final ScheduleWorkbenchController controller=new ScheduleWorkbenchController(schedules,jobs,
         mock(SolverJobStatusLookup.class),mock(SolverProgressService.class),bottlenecks,compare,soft,
-        mock(ExamTimeframeService.class),mock(SubjectService.class),mock(RoomService.class),mock(FacultyService.class));
+        mock(ExamTimeframeService.class),mock(SubjectService.class),rooms,mock(FacultyService.class));
+
+    @Test void generationPickerListsOnlyActiveCampusRoomTypesWithoutChangingHistoricalCatalog() {
+        var standard=RoomDTO.builder().id(1L).roomType(RoomType.STANDARD).isActive(true).build();
+        var lab=RoomDTO.builder().id(2L).roomType(RoomType.LAB).isActive(true).build();
+        var computer=RoomDTO.builder().id(3L).roomType(RoomType.COMPUTER_ROOM).isActive(true).build();
+        var all=List.of(standard,lab,computer,
+                RoomDTO.builder().id(4L).roomType(RoomType.AUDITORIUM).isActive(true).build(),
+                RoomDTO.builder().id(5L).roomType(RoomType.DRAWING).isActive(true).build(),
+                RoomDTO.builder().id(6L).roomType(RoomType.LAB).isActive(false).build(),
+                RoomDTO.builder().id(7L).isActive(true).build());
+        when(rooms.getAllRooms()).thenReturn(all);
+        var model=new ExtendedModelMap();
+        assertEquals("mvc/schedule/generate",controller.generateForm(model));
+        assertEquals(List.of(standard,lab,computer), model.get("rooms"));
+        assertEquals(7, all.size());
+        verify(rooms).getAllRooms();
+        verifyNoMoreInteractions(rooms);
+    }
 
     @Test void emptyPickerReturnsUsablePageWithoutCallingComparison() {
         var m=new ExtendedModelMap(); var response=new MockHttpServletResponse();

@@ -58,9 +58,19 @@ public class SectionAwarePreflight {
             var roomNeed = ExamRoomPolicy.roomNeed(s);
             if(roomNeed == ExamRoomPolicy.RoomNeed.CONFLICTING)
                 alerts.add(error(s.getSubjectCode(),"ROOM_REQUIREMENT","Yêu cầu phòng chưa phù hợp quy tắc campus; kiểm tra dữ liệu lịch sử.","/dashboard/subjects"));
-            else if(activeRooms.stream().noneMatch(r->ExamRoomPolicy.roomMatches(roomNeed,r)))
-                alerts.add(resourceError(d, "ROOM_CAPACITY", "Không có phòng phù hợp.", "/dashboard/rooms",
-                        d.students().size(), "chỗ ngồi"));
+            else if(activeRooms.stream().noneMatch(r->ExamRoomPolicy.roomMatches(roomNeed,r))) {
+                String roomLabel = switch (roomNeed) {
+                    case LAB, PRACTICAL_LAB -> "phòng TH (LAB)";
+                    case COMPUTER_ROOM -> "phòng máy tính (COMPUTER_ROOM)";
+                    default -> "phòng thi hợp lệ";
+                };
+                var warning = resourceError(d, "ROOM_CAPACITY",
+                        "Không có " + roomLabel + " phù hợp trong phạm vi đã chọn.", "/dashboard/rooms",
+                        d.students().size(), "chỗ ngồi");
+                warning.setRecommendation("Chọn hoặc bổ sung " + roomLabel
+                        + " đang hoạt động, có sức chứa dương; sau đó kiểm tra lại tài nguyên.");
+                alerts.add(warning);
+            }
             var eligible=staff.stream().filter(req::matches).filter(i->SubjectPolicy.matchesResponsibleFaculty(s,i)).toList();
             if(SubjectPolicy.isPracticalOrOral(s)) {
                 boolean pair=eligible.stream().filter(i->d.section().teacherIds().contains(i.getId()))
