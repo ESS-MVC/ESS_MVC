@@ -8,14 +8,14 @@ Dự án Spring Boot + Spring MVC + Thymeleaf độc lập, không liên kết r
 4. Dữ liệu Excel giả lập có trong [small campus fixture](MVC-HANDOFF/demo-data-campus/small/). Không phải dữ liệu QNU thật. Không nhập vào database thật, không gửi email thật.
 
 ## Kiến trúc và ranh giới
-Browser → Spring Security (session + CSRF) → MVC Controller → Service → Repository → MariaDB → Model → Thymeleaf. Phần Khôi đã nghiệm thu tại fingerprint SHA-256 45ce3831…025d, 9 HC bắt buộc, 6 SC, Fitness và Design C; 31 bảng, 32 migration đến V33. Môn/ca 60/90/120 phút; TH/VĐ chỉ LAB, MCQ ưu tiên COMPUTER_ROOM, tự luận ưu tiên STANDARD. Giữ JSON kéo thả hợp lệ. Không viết lại Solver.
+Browser → Spring Security (session + CSRF) → MVC Controller → Service → Repository → MariaDB → Model → Thymeleaf. Lõi xếp lịch giữ 9 HC bắt buộc, 6 SC, Fitness và Design C; 31 bảng nghiệp vụ, 32 migration đến V33. Môn/ca 60/90/120 phút; TH/VĐ bắt buộc LAB, trắc nghiệm ưu tiên COMPUTER_ROOM, tự luận ưu tiên STANDARD; hỗ trợ chính sách MCQ 1 hoặc 2 giám thị. Không dùng React/Node cho runtime MVC.
 
-15 REST Controller/78 mapping còn lại thuộc công việc thành viên khác (không phải React runtime), sẽ chuyển tiếp trong PR riêng của họ theo phạm vi. Không tự xóa API dùng chung nếu MVC còn gọi.
+15 REST Controller (78 mapping lịch sử) đã được retire khỏi source MVC. Giữ các endpoint JSON/AJAX và tải file thực sự cần cho giao diện native; không đồng nhất việc loại bỏ route với chứng minh tương đương từng endpoint lịch sử. Các tài liệu API/React cũ trong docs chỉ mang tính tham chiếu. Hồ sơ nghiệm thu theo checkpoint, bằng chứng QA và hướng dẫn học source hiện hành được bàn giao riêng trong MVC-HANDOFF/team-development/local-only; thư mục này không nằm trong Git.
 
 ## Bàn giao nhóm
 - [Quy trình Git](MVC-HANDOFF/team-development/GIT-SETUP-GUIDE.md)
 - [Quy trình làm việc](MVC-HANDOFF/team-development/TEAM-WORKFLOW.md)
-- [Ma trận file sở hữu](MVC-HANDOFF/team-development/SOURCE-OWNERSHIP-RULES.tsv)
+- [Ma trận file sở hữu](.github/ess-guard/ownership.tsv) (registry 742 đường dẫn hiện hành)
 - [Bảo vệ core](MVC-HANDOFF/team-development/CORE-PROTECTION-RULES.md)
 - [Đông](MVC-HANDOFF/team-development/DONG-REMAINING-TASKS.md), [Dương](MVC-HANDOFF/team-development/DUONG-REMAINING-TASKS.md), [Hoàng](MVC-HANDOFF/team-development/HOANG-REMAINING-TASKS.md)
 - [File dùng chung](MVC-HANDOFF/team-development/SHARED-FILE-BOUNDARIES.md)
