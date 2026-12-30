@@ -306,8 +306,11 @@ public class WorkbookDraftStore {
         if(zip) {
             try(var in=new ZipInputStream(new ByteArrayInputStream(bytes))) {
                 int entries=0,total=0;byte[] block=new byte[8192];java.util.zip.ZipEntry entry;
+                Set<String> names=new HashSet<>();
                 while((entry=in.getNextEntry())!=null){
                     if(++entries>MAX_ENTRIES)throw bad("Tệp Excel vượt giới hạn thành phần nén.");
+                    if(!names.add(entry.getName().toLowerCase(Locale.ROOT)))
+                        throw bad("T\u1ec7p Excel c\u00f3 th\u00e0nh ph\u1ea7n n\u00e9n tr\u00f9ng t\u00ean.");
                     int size=0,n;while((n=in.read(block))!=-1){
                         size+=n;total+=n;if(size>(module.student()?STUDENT_MAX_ENTRY_EXPANDED:MAX_ENTRY_EXPANDED)
                                 ||total>(module.student()?STUDENT_MAX_EXPANDED:MAX_EXPANDED))throw bad("Tệp Excel nén vượt giới hạn giải nén.");

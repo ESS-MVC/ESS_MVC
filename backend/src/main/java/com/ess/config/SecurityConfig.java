@@ -122,8 +122,11 @@ public class SecurityConfig {
                         "/audit-logs", "/audit-logs/**",
                         "/admin", "/admin/**").denyAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.GET, MaintenanceModeFilter.HEALTH,
+                        MaintenanceModeFilter.LIVENESS, MaintenanceModeFilter.READINESS).permitAll()
+                .requestMatchers(HttpMethod.HEAD, MaintenanceModeFilter.HEALTH,
+                        MaintenanceModeFilter.LIVENESS, MaintenanceModeFilter.READINESS).permitAll()
                 .requestMatchers(
-                    "/actuator/health",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
                     "/swagger-ui.html"

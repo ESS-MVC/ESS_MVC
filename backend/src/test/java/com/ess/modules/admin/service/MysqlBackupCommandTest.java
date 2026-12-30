@@ -50,6 +50,45 @@ class MysqlBackupCommandTest {
     }
 
     @Test
+    void productionCommandsRequireExplicitVerifiedTlsAndDiscardDiagnostics() throws Exception {
+        File executable = Files.createFile(directory.resolve("fixture-client.exe")).toFile();
+        Path ca = Files.writeString(directory.resolve("qa-ca.pem"), "fixture").toRealPath();
+        File dump = directory.resolve("fixture.sql").toFile();
+        File restore = Files.writeString(directory.resolve("restore.sql"), "-- fixture").toFile();
+        var dumpCommand = MysqlBackupCommand.verifiedTlsDump(executable, "127.0.0.1", "33482",
+                "ess_mvc_prod", "ess_mvc_prod", "fixture-secret-only", dump, ca);
+        var restoreCommand = MysqlBackupCommand.verifiedTlsRestore(executable, "127.0.0.1", "33482",
+                "ess_mvc_prod", "ess_mvc_prod", "fixture-secret-only", restore, ca);
+        var probe = MysqlBackupCommand.verifiedTlsProbe(executable, "127.0.0.1", "33482",
+                "ess_mvc_prod", "ess_mvc_prod", "fixture-secret-only", ca);
+        assertTrue(probe.command().contains("--connect-timeout=3"));
+        assertTrue(probe.command().stream().anyMatch(v -> v.startsWith("--execute=SELECT DATABASE()")));
+        for (var builder : List.of(dumpCommand, restoreCommand, probe)) {
+            assertEquals(List.of("--no-defaults", "--ssl", "--ssl-ca=" + ca,
+                    "--ssl-verify-server-cert", "--tls-version=TLSv1.3"), builder.command().subList(1, 6));
+            assertTrue(builder.command().contains("--protocol=tcp"));
+            assertEquals("fixture-secret-only", builder.environment().get("MYSQL_PWD"));
+            assertFalse(builder.command().stream().anyMatch(v -> v.contains("fixture-secret-only")));
+        }
+        assertEquals(ProcessBuilder.Redirect.DISCARD, dumpCommand.redirectError());
+        assertEquals(ProcessBuilder.Redirect.DISCARD, restoreCommand.redirectOutput());
+        assertFalse(dump.exists());
+        assertThrows(IllegalArgumentException.class, () -> MysqlBackupCommand.verifiedTlsDump(executable,
+                "127.0.0.1", "33482", "ess_mvc_prod", "ess_mvc_prod", "", dump, ca));
+    }
+
+    @Test
+    void invalidClientIdentityCannotExecuteOrFallback() throws Exception {
+        Path fake = Files.writeString(directory.resolve("not-a-client.exe"), "fixture").toRealPath();
+        assertThrows(IllegalStateException.class, () -> MysqlBackupCommand.requirePinnedMariaDbClient(
+                fake.toString(), "0".repeat(64), "10.4.32"));
+        assertThrows(IllegalStateException.class, () -> MysqlBackupCommand.requirePinnedMariaDbClient(
+                fake.toString(), "f".repeat(64), "not-a-version"));
+        assertThrows(IllegalArgumentException.class, () -> MysqlBackupCommand.canonicalRegularFile(
+                directory.toString()));
+    }
+
+    @Test
     void usesExistingConfiguredFileAndDoesNotTreatDirectoryAsAnExecutable() throws Exception {
         File configured = Files.createFile(directory.resolve("fixture-client.exe")).toFile();
         assertEquals(configured, MysqlBackupCommand.resolveExecutable(configured.getPath(), "unused-fallback"));

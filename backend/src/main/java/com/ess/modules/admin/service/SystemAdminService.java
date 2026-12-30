@@ -126,6 +126,42 @@ public class SystemAdminService {
     @Value("${app.backup.mysql-path:C:\\xampp\\mysql\\bin\\mysql.exe}")
     private String mysqlClientPath = "C:\\xampp\\mysql\\bin\\mysql.exe";
 
+    @Autowired
+    private org.springframework.core.env.Environment deploymentEnvironment;
+
+    @Value("${app.backup.native-tls-ca:}")
+    private String nativeTlsCa = "";
+    @Value("${app.backup.native-mysql-sha256:}")
+    private String nativeMysqlSha256 = "";
+    @Value("${app.backup.native-mysqldump-sha256:}")
+    private String nativeMysqldumpSha256 = "";
+    @Value("${app.backup.native-client-version:}")
+    private String nativeClientVersion = "";
+
+    private boolean requiresProductionNativeTls() {
+        return deploymentEnvironment != null && deploymentEnvironment.acceptsProfiles(
+                org.springframework.core.env.Profiles.of("production"));
+    }
+
+    private record PinnedNativeClients(File dump, File restore, Path ca) {}
+
+    /** Validate both required native executables before any production snapshot/restore pipeline. */
+    private PinnedNativeClients requireProductionNativeClients() {
+        if (!requiresProductionNativeTls()) return null;
+        try {
+            if (dbPassword == null || dbPassword.isBlank()) throw new IllegalArgumentException("Missing credential.");
+            Path ca = MysqlBackupCommand.canonicalRegularFile(nativeTlsCa);
+            File dump = MysqlBackupCommand.requirePinnedMariaDbClient(mysqldumpPath, nativeMysqldumpSha256, nativeClientVersion);
+            File restore = MysqlBackupCommand.requirePinnedMariaDbClient(mysqlClientPath, nativeMysqlSha256, nativeClientVersion);
+            MysqlBackupCommand.requireVerifiedTlsConnection(restore, resolveDbHost(), resolveDbPort(), dbUsername,
+                    resolveDatabaseName(), dbPassword, ca);
+            return new PinnedNativeClients(dump, restore, ca);
+        } catch (IOException | RuntimeException invalid) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    "Native backup/restore TLS configuration or MariaDB client identity is not verified.");
+        }
+    }
+
     // Fixture hooks are deliberately not Spring injection points.
     public void setSystemBackupRepository(SystemBackupRepository systemBackupRepository) {
         this.systemBackupRepository = systemBackupRepository;
@@ -174,6 +210,7 @@ public class SystemAdminService {
     }
 
     public BackupRecordDTO createBackup(String backupType, String createdBy, String note) {
+        requireProductionNativeClients();
         try (var backup = localSolverRestoreGate.acquireBackup()) {
             return createBackupInternal(backupType, createdBy, note, null);
         }
@@ -487,6 +524,7 @@ public class SystemAdminService {
             String adminUsername,
             String sourceChecksum,
             String expectedSchema) {
+        requireProductionNativeClients();
         try (var restore = localSolverRestoreGate.acquireRestore()) {
             requireCurrentBackupSchema(expectedSchema);
             try {
@@ -703,12 +741,14 @@ public class SystemAdminService {
             String port = resolveDbPort();
             log.info("Bắt đầu khôi phục CSDL '{}' từ file: {}", activeDb, file.getAbsolutePath());
 
-            File mysqlExe = MysqlBackupCommand.resolveExecutable(mysqlClientPath, "mysql");
+            PinnedNativeClients pinned = requireProductionNativeClients();
+            File mysqlExe = pinned != null ? pinned.restore() : MysqlBackupCommand.resolveExecutable(mysqlClientPath, "mysql");
             if (mysqlExe == null) {
                 throw new BusinessException("Không tìm thấy công cụ mysql client để thực thi khôi phục CSDL.");
             }
-            ProcessBuilder pb = MysqlBackupCommand.forRestore(mysqlExe, host, port, dbUsername,
-                    activeDb, dbPassword, file);
+            ProcessBuilder pb = pinned == null
+                    ? MysqlBackupCommand.forRestore(mysqlExe, host, port, dbUsername, activeDb, dbPassword, file)
+                    : MysqlBackupCommand.verifiedTlsRestore(mysqlExe, host, port, dbUsername, activeDb, dbPassword, file, pinned.ca());
             mysqlBackupProcess.restore(pb, this::startRestoreProcess);
             log.info("Khôi phục CSDL '{}' hoàn tất thành công.", activeDb);
         } catch (BusinessException failure) {
@@ -873,13 +913,15 @@ public class SystemAdminService {
 
     protected boolean tryRunMysqldump(File targetFile) {
         try {
-            File exe = MysqlBackupCommand.resolveExecutable(mysqldumpPath, "mysqldump");
+            PinnedNativeClients pinned = requireProductionNativeClients();
+            File exe = pinned != null ? pinned.dump() : MysqlBackupCommand.resolveExecutable(mysqldumpPath, "mysqldump");
             if (exe == null) {
                 return false;
             }
             String activeDb = resolveDatabaseName();
-            ProcessBuilder pb = MysqlBackupCommand.forDump(exe, resolveDbHost(), resolveDbPort(), dbUsername,
-                    activeDb, dbPassword, targetFile);
+            ProcessBuilder pb = pinned == null
+                    ? MysqlBackupCommand.forDump(exe, resolveDbHost(), resolveDbPort(), dbUsername, activeDb, dbPassword, targetFile)
+                    : MysqlBackupCommand.verifiedTlsDump(exe, resolveDbHost(), resolveDbPort(), dbUsername, activeDb, dbPassword, targetFile, pinned.ca());
             return mysqlBackupProcess.dump(pb, targetFile);
         } catch (Exception e) {
             log.debug("mysqldump không khả dụng trong môi trường hiện tại, chuyển sang snapshot SQL chuẩn: {}",

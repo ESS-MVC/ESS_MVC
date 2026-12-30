@@ -98,6 +98,21 @@ public interface UserRepository extends JpaRepository<User, Long>, UserLockingRe
                                     @Param("facultyId") Long facultyId, @Param("facultyName") String facultyName,
                                     Pageable pageable);
 
+    /** Shared SQL predicate: database collation determines aliases; never assume Java normalization is identical. */
+    String PRODUCTION_SEED_PREDICATE = "(SHA2(password_hash, 256) IN (:fingerprints) "
+            + "OR LOWER(TRIM(username)) IN (:identifiers) OR LOWER(TRIM(email)) IN (:identifiers))";
+
+    /** Select only IDs before acquiring ordered row locks and re-reading managed state. */
+    @Query(value = "SELECT id FROM users WHERE " + PRODUCTION_SEED_PREDICATE + " ORDER BY id", nativeQuery = true)
+    List<Long> findProductionSeedCandidateIds(@Param("fingerprints") java.util.Collection<String> fingerprints,
+                                               @Param("identifiers") java.util.Collection<String> identifiers);
+
+    /** Positive eligibility by primary key: no row, null fields or reserved identity all fail closed. */
+    @Query(value = "SELECT COUNT(*) FROM users WHERE id=:id AND NOT " + PRODUCTION_SEED_PREDICATE, nativeQuery = true)
+    long countProductionEligibleAccountById(@Param("id") Long id,
+                                            @Param("fingerprints") java.util.Collection<String> fingerprints,
+                                            @Param("identifiers") java.util.Collection<String> identifiers);
+
     long countByRole_RoleName(String roleName);
 
     long countByIsLockedTrue();

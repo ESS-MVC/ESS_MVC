@@ -1,6 +1,8 @@
 package com.ess.modules.schedule.proposal;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import lombok.*;
 
@@ -13,6 +15,7 @@ public class CoInvigilationProposal {
     @Column(name="exam_session_id", nullable=false) private Long examSessionId;
     @Column(name="requested_by_invigilator_id", nullable=false) private Long requestedByInvigilatorId;
     @Column(name="proposed_invigilator_id", nullable=false) private Long proposedInvigilatorId;
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name="session_state_hash", nullable=false, length=64) private String sessionStateHash;
     @Enumerated(EnumType.STRING) @Column(nullable=false, length=24) private Status status;
     @Column(nullable=false, length=500) private String reason;

@@ -81,3 +81,144 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+---
+spring:
+  config:
+    activate:
+      on-profile: staging
+server:
+  shutdown: graceful
+  forward-headers-strategy: none
+  ssl:
+    enabled: true
+    enabled-protocols: TLSv1.3
+    key-store-type: PKCS12
+    key-store: ${ESS_MVC_STAGING_KEYSTORE:}
+    key-store-password: ${ESS_MVC_STAGING_KEYSTORE_PASSWORD:}
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
+app:
+  audit:
+    trusted-proxies: ""
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+---
+# Deployment secrets and the deployment contract come from a protected external source.
+# Production services remain on dedicated loopback ports; no QA or original API fallback.
+spring:
+  config:
+    activate:
+      on-profile: production
+  main:
+    lazy-initialization: false
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: ${ESS_MVC_PROD_DB_URL:}
+    username: ess_mvc_prod
+    password: ${ESS_MVC_PROD_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+      maximum-pool-size: 8
+      minimum-idle: 1
+  sql:
+    init:
+      mode: never
+  flyway:
+    enabled: false
+    baseline-on-migrate: false
+    clean-disabled: true
+    create-schemas: false
+  jpa:
+    generate-ddl: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  mail:
+    host: 127.0.0.1
+    port: ${ESS_MVC_PROD_SMTP_PORT:0}
+    protocol: smtp
+    test-connection: false
+    username: ${ESS_MVC_PROD_SMTP_USER:}
+    password: ${ESS_MVC_PROD_SMTP_PASSWORD:}
+    from: ${ESS_MVC_PROD_SMTP_FROM:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          ssl:
+            enable: false
+            checkserveridentity: true
+            protocols: TLSv1.3
+server:
+  address: 127.0.0.1
+  port: ${ESS_MVC_PROD_HTTP_PORT:0}
+  shutdown: graceful
+  forward-headers-strategy: none
+  http2:
+    enabled: false
+  ssl:
+    enabled: true
+    enabled-protocols: TLSv1.3
+    key-store-type: PKCS12
+    key-store: ${ESS_MVC_PROD_KEYSTORE:}
+    key-store-password: ${ESS_MVC_PROD_KEYSTORE_PASSWORD:}
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
+debug: false
+trace: false
+app:
+  mvc:
+    production-contract: ${ESS_MVC_PROD_CONTRACT:}
+    bootstrap:
+      seed-provenance-attested: ${ESS_MVC_PROD_SEED_PROVENANCE_ATTESTED:false}
+      admin-username: ${ESS_MVC_PROD_ADMIN_USERNAME:}
+      provision-initial-admin: ${ESS_MVC_PROD_PROVISION_INITIAL_ADMIN:false}
+      admin-email: ${ESS_MVC_PROD_ADMIN_EMAIL:}
+      admin-full-name: ${ESS_MVC_PROD_ADMIN_FULL_NAME:}
+      password-file: ${ESS_MVC_PROD_ADMIN_PASSWORD_FILE:}
+  jwt:
+    secret: ${ESS_MVC_PROD_JWT_SECRET:}
+  cors:
+    allowed-origins: ""
+  file:
+    upload-dir: uploads
+  audit:
+    trusted-proxies: ""
+  backup:
+    db-name: ess_mvc_prod
+    mysql-path: ${ESS_MVC_PROD_MYSQL:}
+    mysqldump-path: ${ESS_MVC_PROD_MYSQLDUMP:}
+    native-tls-ca: ${ESS_MVC_PROD_BACKUP_CA:}
+    native-mysql-sha256: ${ESS_MVC_PROD_MYSQL_SHA256:}
+    native-mysqldump-sha256: ${ESS_MVC_PROD_MYSQLDUMP_SHA256:}
+    native-client-version: ${ESS_MVC_PROD_MYSQL_VERSION:}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+logging:
+  file:
+    name: logs/ess-mvc.log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 14
+      total-size-cap: 1GB

@@ -253,6 +253,23 @@ class WorkbookDraftStoreTest {
         verifyNoInteractions(roomRepo);
     }
 
+    @Test void duplicateZipLocalEntryNamesAreRejectedBeforeWorkbookParsing() throws Exception {
+        for(String second:List.of("xl/workbook.xml","XL/WORKBOOK.XML")) {
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try(var zip=new org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream(out)) {
+                // This writer permits repeated entry names; JDK ZipOutputStream rejects exact duplicates.
+                for(String name:List.of("xl/workbook.xml",second)) {
+                    zip.putArchiveEntry(new org.apache.commons.compress.archivers.zip.ZipArchiveEntry(name));
+                    zip.closeArchiveEntry();
+                }
+            }
+            var duplicate=new MockMultipartFile("file","duplicate.xlsx","application/octet-stream",out.toByteArray());
+            var error=assertThrows(BusinessException.class,()->store.start("s","owner",ROOM,duplicate));
+            assertEquals("T\u1ec7p Excel c\u00f3 th\u00e0nh ph\u1ea7n n\u00e9n tr\u00f9ng t\u00ean.",error.getMessage());
+        }
+        verifyNoInteractions(roomRepo,subjectRepo,students,lecturers,busyTimes);
+    }
+
     @Test void previewServicesAreReadOnlyWithoutMutationTransaction() throws Exception {
         assertTrue(RoomService.class.getMethod("previewRoomsExcel",org.springframework.web.multipart.MultipartFile.class)
                 .getAnnotation(Transactional.class).readOnly());

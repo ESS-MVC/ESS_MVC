@@ -40,6 +40,23 @@ public class AuthSessionService {
     private final AuthSessionRestoreGate restoreGate;
     private final LoginIpAttemptService ipAttempts;
 
+    // Field injection avoids invoking a method on registered mock instances in non-production slices.
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.core.env.Environment productionEnvironment;
+
+    void configureProductionAccountPolicy(org.springframework.core.env.Environment environment) {
+        productionEnvironment=environment;
+    }
+
+    private boolean eligibleProductionAccount(User user) {
+        return productionEnvironment==null || !productionEnvironment.acceptsProfiles(org.springframework.core.env.Profiles.of("production"))
+                || UserService.ProductionRelease.eligibleAccount(users,user);
+    }
+
+    private void requireProductionAccount(User user) {
+        if (!eligibleProductionAccount(user)) throw new BadCredentialsException("Account is not eligible.");
+    }
+
     public record ActivePrincipal(String username, String role) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -56,6 +73,7 @@ public class AuthSessionService {
     private TokenDTO issueLockedUserSession(Long userId, String verifiedPasswordHash) {
         User user = users.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BadCredentialsException("Thông tin đăng nhập không chính xác"));
+        requireProductionAccount(user);
         ensureNotLocked(user);
         // A reset that committed after password verification must not be followed by a new session.
         if (!Objects.equals(verifiedPasswordHash, user.getPasswordHash())) {
@@ -80,6 +98,7 @@ public class AuthSessionService {
         User user = users.findByUsernameForUpdate(claims.username())
                 .filter(u -> claims.username().equals(u.getUsername()))
                 .orElseThrow(() -> new BadCredentialsException(BAD_REFRESH));
+        requireProductionAccount(user);
         ensureNotLocked(user);
         AuthSession session = sessions.findForUpdate(claims.sessionId(), user.getId())
                 .orElseThrow(() -> new BadCredentialsException(BAD_REFRESH));
@@ -99,7 +118,7 @@ public class AuthSessionService {
                 sessions.findActiveCandidate(claims.sessionId())
                         .filter(s -> Instant.now().isBefore(s.getExpiresAt().toInstant(ZoneOffset.UTC)))
                         .map(AuthSession::getUser)
-                        .filter(u -> !u.isLocked() && claims.username().equals(u.getUsername())
+                        .filter(u -> eligibleProductionAccount(u) && !u.isLocked() && claims.username().equals(u.getUsername())
                                 && u.getRole() != null && StringUtils.hasText(claims.role())
                                 && claims.role().equals(u.getRole().getRoleName()))
                         .map(u -> new ActivePrincipal(u.getUsername(), u.getRole().getRoleName())));

@@ -229,5 +229,66 @@ class AuthServiceTest {
         String access() { return dto.getAccessToken(); }
         String refresh() { return dto.getRefreshToken(); }
     }
+
+    @Test void restoredReservedNamespaceCannotIssueRefreshOrAuthenticateInProductionButLogoutStillWorks() {
+        user.setUsername("admin"); // production-reserved identity, not the demo secret.
+        var old=issueDirect();     // QA retains historically allowed behavior.
+        var environment=new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("production");
+        sessions.configureProductionAccountPolicy(environment);
+        assertThrows(BadCredentialsException.class,()->sessions.issueForLogin(user.getId(),user.getPasswordHash()));
+        when(users.findByUsernameForUpdate(user.getUsername())).thenReturn(Optional.of(user));
+        assertThrows(BadCredentialsException.class,()->auth.refreshAccessToken(old.refresh()));
+        when(repo.findActiveCandidate(old.row().getId())).thenReturn(Optional.of(old.row()));
+        assertTrue(sessions.authenticateAccess(old.access()).isEmpty());
+        when(repo.findForUpdate(old.row().getId(),user.getId())).thenReturn(Optional.of(old.row()));
+        sessions.logout("Bearer "+old.access(),null);
+        verify(repo).delete(old.row());
+    }
+
+    @Test void productionCrossColumnReservedAliasIsIneligible() {
+        user.setEmail("admin"); // stored e-mail cross-column alias matching reserved username.
+        var environment=new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("production");
+        sessions.configureProductionAccountPolicy(environment);
+        when(users.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        assertThrows(BadCredentialsException.class,()->sessions.issueForLogin(user.getId(),user.getPasswordHash()));
+        verifyNoInteractions(repo);
+    }
+
+
+    @Test void productionDatabaseCollationAliasCannotIssueRefreshOrAuthenticate() {
+        var old=issueDirect();
+        var environment=new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("production");
+        sessions.configureProductionAccountPolicy(environment);
+        assertFalse(UserService.ProductionRelease.blocksAuthentication(user)); // Java shortcut alone allows.
+        when(users.countProductionEligibleAccountById(eq(user.getId()),any(),any())).thenReturn(0L);
+        assertThrows(BadCredentialsException.class,()->sessions.issueForLogin(user.getId(),user.getPasswordHash()));
+        when(users.findByUsernameForUpdate(user.getUsername())).thenReturn(Optional.of(user));
+        assertThrows(BadCredentialsException.class,()->auth.refreshAccessToken(old.refresh()));
+        when(repo.findActiveCandidate(old.row().getId())).thenReturn(Optional.of(old.row()));
+        assertTrue(sessions.authenticateAccess(old.access()).isEmpty());
+        verify(users,times(3)).countProductionEligibleAccountById(eq(user.getId()),any(),any());
+    }
+
+    @Test void productionDatabaseEligibilityOneAllowsOrdinaryAdministrator() {
+        var environment=new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("production");
+        sessions.configureProductionAccountPolicy(environment);
+        when(users.countProductionEligibleAccountById(eq(user.getId()),any(),any())).thenReturn(1L);
+        var created=issueDirect();
+        assertNotNull(created.access());
+        when(repo.findActiveCandidate(created.row().getId())).thenReturn(Optional.of(created.row()));
+        assertTrue(sessions.authenticateAccess(created.access()).isPresent());
+        verify(users,times(2)).countProductionEligibleAccountById(eq(user.getId()),any(),any());
+    }
+
+    @Test void qaDoesNotQueryProductionDatabaseEligibility() {
+        var created=issueDirect();
+        when(repo.findActiveCandidate(created.row().getId())).thenReturn(Optional.of(created.row()));
+        assertTrue(sessions.authenticateAccess(created.access()).isPresent());
+        verify(users,never()).countProductionEligibleAccountById(any(),any(),any());
+    }
 }
 

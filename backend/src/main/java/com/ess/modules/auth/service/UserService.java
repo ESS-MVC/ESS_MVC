@@ -235,6 +235,316 @@ public class UserService {
                 .lockedUntil(user.getLockedUntil())
                 .build();
     }
+
+    record ProductionSettings(String username, String email, String fullName, String passwordFile,
+                              boolean provision, boolean attested, String jdbcUrl) {}
+    record MigrationWitness(String version, String script, Integer checksum, String type, boolean success) {}
+    record SeedWitness(Set<String> identifiers, Set<String> fingerprints) {}
+
+    static final class ProductionRelease {
+        private static final String V2 = "V2__seed_exam_scheduling_data.sql";
+        private static final String V3 = "V3__seed_qnu_curriculum_and_students.sql";
+        private static final Pattern SEED_ROW = Pattern.compile(
+                "(?m)^\\h*\\((?:[0-9]+,\\h*)?'([^'\\r\\n]+)',\\h*'(\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})',"
+                        + "\\h*'(?:''|[^'\\r\\n])*',\\h*'([^'\\r\\n]+)',\\h*[0-9]+\\),?\\h*$");
+        private ProductionRelease() {}
+        private static final class ImmutableRelease {
+            static final Map<Integer, MigrationWitness> migrations = loadMigrations();
+            static final SeedWitness seeds = loadSeeds();
+        }
+        static Map<Integer, MigrationWitness> migrations() { return ImmutableRelease.migrations; }
+        static SeedWitness seeds() { return ImmutableRelease.seeds; }
+
+        static String normalizeIdentity(String identity) {
+            return identity == null ? "" : java.text.Normalizer.normalize(
+                    identity.trim().toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFKD)
+                    .replaceAll("\\p{M}+", "");
+        }
+        static String fingerprint(String encoded) {
+            if (encoded == null) return "";
+            try {
+                return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(encoded.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (java.security.NoSuchAlgorithmException ex) {
+                throw productionFailure("Required production credential fingerprint algorithm is unavailable.");
+            }
+        }
+        static boolean seedCredential(User user) {
+            return seeds().fingerprints().contains(fingerprint(user.getPasswordHash()));
+        }
+        static boolean seedIdentity(String identity) {
+            return seeds().identifiers().contains(normalizeIdentity(identity));
+        }
+        static boolean blocksAuthentication(User user) {
+            return user.getPasswordHash() == null || seedCredential(user)
+                    || seedIdentity(user.getUsername()) || seedIdentity(user.getEmail());
+        }
+        /** Java denial is only a conservative shortcut; SQL collation is authoritative for eligibility. */
+        static boolean eligibleAccount(UserRepository users, User user) {
+            if (user.getId()==null || blocksAuthentication(user)) return false;
+            SeedWitness policy=seeds();
+            return users.countProductionEligibleAccountById(user.getId(),policy.fingerprints(),policy.identifiers())==1;
+        }
+        private static String releaseText(org.springframework.core.io.Resource resource) {
+            try (var in = resource.getInputStream()) {
+                return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException ex) {
+                throw productionFailure("Packaged production migration inventory is unavailable.");
+            }
+        }
+        // Flyway 10.10.0 ChecksumCalculator: CRC32 UTF-8 logical lines, no newline;
+        // strip BOM from first line only. Preserve signed int.
+        static int sqlChecksum(String sql) {
+            var crc = new java.util.zip.CRC32();
+            try (var reader = new java.io.BufferedReader(new java.io.StringReader(sql))) {
+                String line = reader.readLine();
+                if (line != null && line.startsWith("\uFEFF")) line = line.substring(1);
+                while (line != null) {
+                    crc.update(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    line = reader.readLine();
+                }
+            } catch (java.io.IOException impossible) {
+                throw productionFailure("Cannot verify packaged migration checksum.");
+            }
+            return (int) crc.getValue();
+        }
+        private static Map<Integer, MigrationWitness> loadMigrations() {
+            try {
+                var resources = new org.springframework.core.io.support.PathMatchingResourcePatternResolver(
+                        UserService.class.getClassLoader()).getResources("classpath*:db/migration/V*__*.sql");
+                var inventory = new TreeMap<Integer, MigrationWitness>();
+                for (var resource : resources) {
+                    String name = resource.getFilename();
+                    var matcher = Pattern.compile("V([1-9][0-9]*)__.+\\.sql").matcher(name == null ? "" : name);
+                    if (!matcher.matches()) throw productionFailure("Unexpected production migration filename.");
+                    int version = Integer.parseInt(matcher.group(1));
+                    if (inventory.putIfAbsent(version, new MigrationWitness(Integer.toString(version), name,
+                            sqlChecksum(releaseText(resource)), "SQL", true)) != null)
+                        throw productionFailure("Duplicate packaged production migration version.");
+                }
+                var expected = new TreeSet<Integer>();
+                for (int i=1; i<=33; i++) if (i!=9) expected.add(i);
+                if (!inventory.keySet().equals(expected))
+                    throw productionFailure("Production release must contain the exact 32 approved V33 migrations.");
+                return Collections.unmodifiableMap(inventory);
+            } catch (java.io.IOException ex) {
+                throw productionFailure("Cannot enumerate the packaged production migration inventory.");
+            }
+        }
+        private static SeedWitness loadSeeds() {
+            Set<String> identifiers = new TreeSet<>(), fingerprints = new TreeSet<>();
+            for (String file : List.of(V2,V3)) {
+                String sql = releaseText(new org.springframework.core.io.ClassPathResource("db/migration/"+file));
+                int start = sql.indexOf("INSERT INTO " + (char)96 + "users" + (char)96), end = sql.indexOf(';',start);
+                if (start<0 || end<0) throw productionFailure("Cannot verify immutable demo account manifest.");
+                var matcher = SEED_ROW.matcher(sql.substring(start,end));
+                int count=0;
+                while (matcher.find()) {
+                    if (!identifiers.add(normalizeIdentity(matcher.group(1))) ||
+                            !identifiers.add(normalizeIdentity(matcher.group(3))))
+                        throw productionFailure("Duplicated identifiers in immutable demo account manifest.");
+                    fingerprints.add(fingerprint(matcher.group(2)));
+                    count++;
+                }
+                if (count != (V2.equals(file)?4:50))
+                    throw productionFailure("Unexpected immutable demo account manifest cardinality.");
+            }
+            if (identifiers.size()!=108 || fingerprints.isEmpty())
+                throw productionFailure("Immutable demo account manifest is incomplete.");
+            return new SeedWitness(Set.copyOf(identifiers), Set.copyOf(fingerprints));
+        }
+        static void requireLedger(List<MigrationWitness> actual) {
+            if (!new ArrayList<>(migrations().values()).equals(actual))
+                throw productionFailure("Production Flyway ledger does not match the packaged V33 release.");
+        }
+        static int expectedDbPort(String url) {
+            var matcher = Pattern.compile("jdbc:mysql://127\\.0\\.0\\.1:([1-9][0-9]{0,4})/ess_mvc_prod\\?sslMode=VERIFY_IDENTITY&tlsVersions=TLSv1\\.3&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8")
+                    .matcher(url == null ? "" : url);
+            if (!matcher.matches()) throw productionFailure("Production JDBC contract is invalid.");
+            int port = Integer.parseInt(matcher.group(1));
+            if (port>65535) throw productionFailure("Production database port is invalid.");
+            return port;
+        }
+        static void validateDatabase(java.sql.Connection connection, String jdbcUrl) throws java.sql.SQLException {
+            final int port = expectedDbPort(jdbcUrl);
+            if (!jdbcUrl.equals(connection.getMetaData().getURL()))
+                throw productionFailure("Production JDBC endpoint does not match the pinned deployment.");
+            try (var statement = connection.createStatement()) {
+                try (var rs = statement.executeQuery("SELECT DATABASE(), CURRENT_USER(), @@port")) {
+                    if (!rs.next() || !"ess_mvc_prod".equals(rs.getString(1))
+                            || !Set.of("ess_mvc_prod@localhost","ess_mvc_prod@127.0.0.1").contains(rs.getString(2))
+                            || rs.getInt(3)!=port || rs.next())
+                        throw productionFailure("Production database identity is inconsistent.");
+                }
+                try (var rs = statement.executeQuery("SHOW SESSION STATUS LIKE 'Ssl_version'")) {
+                    if (!rs.next() || !"TLSv1.3".equals(rs.getString(2)) || rs.next())
+                        throw productionFailure("Production database session must use verified TLS 1.3.");
+                }
+                var rows = new ArrayList<MigrationWitness>();
+                try (var rs = statement.executeQuery(
+                        "SELECT version, script, checksum, type, success FROM flyway_schema_history ORDER BY installed_rank")) {
+                    while (rs.next()) {
+                        String version=rs.getString(1), script=rs.getString(2);
+                        int checksum=rs.getInt(3);
+                        Integer recorded=rs.wasNull()?null:checksum;
+                        rows.add(new MigrationWitness(version,script,recorded,rs.getString(4),rs.getBoolean(5)));
+                    }
+                }
+                requireLedger(rows);
+            }
+        }
+    }
+
+    private static IllegalStateException productionFailure(String message) {
+        return new IllegalStateException(message);
+    }
+
+    /** Eager; executes through the transactional UserService proxy before incoming HTTP. */
+    @org.springframework.stereotype.Component
+    @org.springframework.context.annotation.Profile("production")
+    @Lazy(false)
+    @RequiredArgsConstructor
+    public static class ProductionAccountStartup implements org.springframework.beans.factory.SmartInitializingSingleton {
+        private final UserService service;
+        private final org.springframework.core.env.Environment environment;
+        // Production-only bean; no persistence dependency is injected into QA/web slice UserService beans.
+        @jakarta.persistence.PersistenceContext
+        private jakarta.persistence.EntityManager productionEntityManager;
+
+        /** Same immutable seed-identity policy used by startup and authentication. */
+        public static boolean isReservedIdentifier(String identifier) {
+            return ProductionRelease.seedIdentity(identifier);
+        }
+
+        @Override public void afterSingletonsInstantiated() {
+            try {
+                service.prepareProductionAccounts(new ProductionSettings(
+                        environment.getProperty("app.mvc.bootstrap.admin-username"),
+                        environment.getProperty("app.mvc.bootstrap.admin-email"),
+                        environment.getProperty("app.mvc.bootstrap.admin-full-name"),
+                        environment.getProperty("app.mvc.bootstrap.password-file"),
+                        environment.getProperty("app.mvc.bootstrap.provision-initial-admin",Boolean.class,false),
+                        environment.getProperty("app.mvc.bootstrap.seed-provenance-attested",Boolean.class,false),
+                        environment.getProperty("spring.datasource.url")),productionEntityManager);
+            } catch (RuntimeException ex) {
+                // Do not attach arbitrary SQL/config/encoding exception details to boot logs.
+                throw productionFailure("Production account preparation failed; verify deployment identity, ledger, seed provenance and named administrator.");
+            }
+        }
+    }
+
+    /** Verify storage before mutation; seed retirement and initial named admin are one atomic transaction. */
+    @Transactional(isolation=Isolation.READ_COMMITTED, rollbackFor=Exception.class)
+    public void prepareProductionAccounts(ProductionSettings settings,
+                                          jakarta.persistence.EntityManager productionEntityManager) {
+        if (productionEntityManager==null)
+            throw productionFailure("Production transaction persistence context is unavailable.");
+        if (!settings.attested() || settings.username()==null
+                || !settings.username().matches("[a-zA-Z][a-zA-Z0-9._-]{2,49}")
+                || ProductionRelease.seedIdentity(settings.username()))
+            throw productionFailure("Production seed provenance and distinct named administrator are required.");
+        productionEntityManager.unwrap(org.hibernate.Session.class)
+                .doWork(connection -> ProductionRelease.validateDatabase(connection,settings.jdbcUrl()));
+        lockIdentifierNamespace();
+        var policy = ProductionRelease.seeds();
+        var seedIds = new TreeSet<>(userRepository.findProductionSeedCandidateIds(
+                policy.fingerprints(),policy.identifiers()));
+        var retire = new ArrayList<User>();
+        long seedAdmins=0;
+        for (Long id:seedIds) {
+            User u=userRepository.findByIdForUpdate(id)
+                    .orElseThrow(() -> productionFailure("Production seed account changed during preparation."));
+            if (u.getRole()!=null && "ROLE_ADMIN".equals(u.getRole().getRoleName())) seedAdmins++;
+            if (ProductionRelease.seedCredential(u)) retire.add(u);
+            // DB collation selected this namespace. A changed active credential could be official.
+            else if (!u.isLocked() || u.getLockedUntil()!=null)
+                throw productionFailure("Active reserved seed identity has changed credentials; reconcile it offline.");
+        }
+
+        var matches = userRepository.findLoginCandidates(settings.username());
+        User namedAdmin;
+        if (matches.size()>1) throw productionFailure("Named production administrator is ambiguous.");
+        if (!matches.isEmpty()) {
+            namedAdmin=userRepository.findByIdForUpdate(matches.getFirst().getId())
+                    .orElseThrow(() -> productionFailure("Named production administrator changed during preparation."));
+            if (!settings.username().equals(namedAdmin.getUsername()) || namedAdmin.isLocked()
+                    || namedAdmin.getLockedUntil()!=null || seedIds.contains(namedAdmin.getId())
+                    || !ProductionRelease.eligibleAccount(userRepository,namedAdmin) || namedAdmin.getRole()==null
+                    || !"ROLE_ADMIN".equals(namedAdmin.getRole().getRoleName()))
+                throw productionFailure("Existing named production administrator is not eligible.");
+            // Existing account is never reset, even if the provision flag/file was retained.
+        } else {
+            if (!settings.provision() || userRepository.countByRole_RoleName("ROLE_ADMIN")!=seedAdmins)
+                throw productionFailure("Initial administrator provisioning requires explicit authorization and no other non-seed administrator.");
+            String email=settings.email(), name=settings.fullName();
+            if (email==null || !BulkAccountImport.validEmail(email) || ProductionRelease.seedIdentity(email)
+                    || name==null || name.isBlank() || !name.equals(name.trim()) || name.length()>150)
+                throw productionFailure("Distinct initial administrator email and full name are required.");
+            UserRepository.checkNewIdentifiers(userRepository,List.of(settings.username(),email));
+            Role role=roleRepository.findByRoleName("ROLE_ADMIN")
+                    .orElseThrow(() -> productionFailure("Production ADMIN role is missing."));
+            char[] password=readProvisionSecret(settings.passwordFile());
+            try {
+                namedAdmin=User.builder().username(settings.username()).email(email).fullName(name).role(role)
+                        .passwordHash(passwordEncoder.encode(java.nio.CharBuffer.wrap(password)))
+                        .isLocked(false).failedAttempts(0).build();
+            } finally { Arrays.fill(password,'\0'); }
+            userRepository.saveAndFlush(namedAdmin);
+            UserRepository.checkPersistedCrossColumnIdentifiers(userRepository,List.of(settings.username(),email));
+            if (!ProductionRelease.eligibleAccount(userRepository,namedAdmin))
+                throw productionFailure("Initial administrator conflicts with the reserved production namespace.");
+        }
+        var random=new SecureRandom();
+        for (User u:retire) {
+            byte[] entropy=new byte[32];
+            random.nextBytes(entropy);
+            try { u.setPasswordHash(passwordEncoder.encode(Base64.getUrlEncoder().withoutPadding().encodeToString(entropy))); }
+            finally { Arrays.fill(entropy,(byte)0); }
+            u.setLocked(true); u.setLockedUntil(null); u.setFailedAttempts(0);
+            userRepository.save(u);
+            authSessions.revokeForUser(u.getId());
+        }
+        userRepository.flush();
+        log.info("Production account preparation completed; retired {} original demo credentials.",retire.size());
+    }
+
+    /** Protected file mount only; do not read a file on restart with an eligible existing administrator. */
+    private static char[] readProvisionSecret(String file) {
+        try {
+            if (file==null) throw productionFailure("Initial administrator secret file is required.");
+            var path=java.nio.file.Path.of(file);
+            // Check both canonical resolutions; never traverse a link/junction or a dot segment,
+            // and also reject a final symlink when opening the protected one-time file.
+            if (!path.isAbsolute() || !path.equals(path.normalize())
+                    || !path.equals(path.toRealPath())
+                    || !path.equals(path.toRealPath(java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    || !java.nio.file.Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || java.nio.file.Files.size(path)>74)
+                throw productionFailure("Initial administrator secret file is invalid.");
+            byte[] bytes;
+            try (var in=java.nio.file.Files.newInputStream(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                bytes=in.readNBytes(75);
+            }
+            try {
+                int n=bytes.length;
+                if (n>0 && bytes[n-1]=='\n') { n--; if(n>0 && bytes[n-1]=='\r') n--; }
+                if(n<32 || n>64) throw productionFailure("Initial administrator secret must be a random 32-64 character base64url string.");
+                char[] result=new char[n];
+                for (int i=0;i<n;i++) {
+                    int c=Byte.toUnsignedInt(bytes[i]);
+                    if (!(c>='A'&&c<='Z' || c>='a'&&c<='z' || c>='0'&&c<='9' || c=='_' || c=='-')) {
+                        Arrays.fill(result,'\0');
+                        throw productionFailure("Invalid initial administrator secret format.");
+                    }
+                    result[i]=(char)c;
+                }
+                return result;
+            } finally { Arrays.fill(bytes,(byte)0); }
+        } catch (java.io.IOException | java.nio.file.InvalidPathException ex) {
+            throw productionFailure("Initial administrator secret file cannot be read safely.");
+        }
+    }
+
     /** Separate native MVC import command: no caller-supplied role, password or user ID. */
     @Service
     @RequiredArgsConstructor

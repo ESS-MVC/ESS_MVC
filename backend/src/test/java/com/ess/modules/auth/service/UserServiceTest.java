@@ -388,5 +388,216 @@ class UserServiceTest {
         verify(userRepository, times(1)).save(sampleUser);
         verify(authSessions).revokeForUser(1L);
     }
+
+    private static final String PROD_URL="jdbc:mysql://127.0.0.1:4307/ess_mvc_prod?sslMode=VERIFY_IDENTITY&tlsVersions=TLSv1.3&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8";
+
+    private UserService.ProductionSettings prodSettings(boolean provision,String file) {
+        return new UserService.ProductionSettings("named-operator","operator@example.test",
+                "Named Operator",file,provision,true,PROD_URL);
+    }
+
+    private jakarta.persistence.EntityManager productionEntityManager;
+
+    private org.hibernate.Session mockBootstrapStorage() {
+        productionEntityManager=mock(jakarta.persistence.EntityManager.class);
+        var session=mock(org.hibernate.Session.class);
+        when(productionEntityManager.unwrap(org.hibernate.Session.class)).thenReturn(session);
+        return session;
+    }
+
+    @Test void productionReleaseMatchesImmutableInventoryAndFlywayLineChecksums() {
+        assertEquals(32,UserService.ProductionRelease.migrations().size());
+        assertFalse(UserService.ProductionRelease.migrations().containsKey(9));
+        assertEquals(108,UserService.ProductionRelease.seeds().identifiers().size());
+        assertFalse(UserService.ProductionRelease.seeds().fingerprints().isEmpty());
+        assertEquals(UserService.ProductionRelease.sqlChecksum("one\ntwo\n"),
+                UserService.ProductionRelease.sqlChecksum("\uFEFFone\r\ntwo\r\n"));
+        var ledger=new java.util.ArrayList<>(UserService.ProductionRelease.migrations().values());
+        assertDoesNotThrow(()->UserService.ProductionRelease.requireLedger(ledger));
+        var first=ledger.getFirst();
+        ledger.set(0,new UserService.MigrationWitness(first.version(),first.script(),first.checksum()+1,"SQL",true));
+        assertThrows(IllegalStateException.class,()->UserService.ProductionRelease.requireLedger(ledger));
+    }
+
+    @Test void productionStorageMismatchRejectsBeforeNamespaceOrMutation() throws Exception {
+        var session=mockBootstrapStorage();
+        doThrow(new IllegalStateException("fixture mismatch")).when(session).doWork(any());
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(false,null),productionEntityManager));
+        verifyNoInteractions(userRepository,authSessions,passwordEncoder);
+        verify(roleRepository,never()).lockAccountIdentifierNamespace();
+    }
+
+    @Test void productionReservedChangedCredentialAbortsBeforeWrites() {
+        var session=mockBootstrapStorage();
+        var seed=User.builder().id(17L).username("admin").email("fixture@example.test")
+                .passwordHash("changed-fixture").role(sampleRole).build();
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of(seed.getId()));
+        when(userRepository.findByIdForUpdate(seed.getId())).thenReturn(Optional.of(seed));
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(false,null),productionEntityManager));
+        assertFalse(seed.isLocked());
+        verify(userRepository,never()).save(any());
+        verify(userRepository,never()).saveAndFlush(any());
+        verifyNoInteractions(authSessions,passwordEncoder);
+        var order=inOrder(session,roleRepository,userRepository);
+        order.verify(session).doWork(any());order.verify(roleRepository).lockAccountIdentifierNamespace();
+        order.verify(userRepository).findProductionSeedCandidateIds(any(),any());
+        order.verify(userRepository).findByIdForUpdate(seed.getId());
+    }
+
+    @Test void productionExistingAdministratorMustNotBeLockedOrReplaced() {
+        mockBootstrapStorage();
+        sampleUser.setUsername("named-operator");
+        sampleUser.setLocked(true);
+        sampleUser.setLockedUntil(LocalDateTime.now().plusMinutes(5));
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of(sampleUser));
+        when(userRepository.findByIdForUpdate(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(true,"invalid-file"),productionEntityManager));
+        verifyNoInteractions(passwordEncoder,authSessions);
+        verify(userRepository,never()).save(any());
+        verify(userRepository,never()).saveAndFlush(any());
+    }
+
+    @Test void productionRestartWithNamedAdministratorDoesNotReadFileResetOrDuplicate() {
+        mockBootstrapStorage();
+        sampleUser.setUsername("named-operator");
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of(sampleUser));
+        when(userRepository.findByIdForUpdate(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        when(userRepository.countProductionEligibleAccountById(eq(sampleUser.getId()),any(),any())).thenReturn(1L);
+        userService.prepareProductionAccounts(prodSettings(true,"intentionally-not-a-file"),productionEntityManager);
+        verifyNoInteractions(passwordEncoder,authSessions);
+        verify(userRepository,never()).save(any());
+        verify(userRepository,never()).saveAndFlush(any());
+        verify(userRepository).flush();
+    }
+
+    @Test void productionInitialAdministratorRequiresExplicitProvisionAndNoExistingNonseedAdmin() {
+        mockBootstrapStorage();
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of());
+        when(userRepository.countByRole_RoleName("ROLE_ADMIN")).thenReturn(1L);
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(true,null),productionEntityManager));
+        verifyNoInteractions(passwordEncoder,authSessions);
+        verify(userRepository,never()).saveAndFlush(any());
+    }
+
+    @Test void productionSeedRetirementIsOrderedAndRevokesSessions() throws Exception {
+        mockBootstrapStorage();
+        // Resource contains the original historical seed hash; never log or print it.
+        String migration;
+        try(var in=UserServiceTest.class.getResourceAsStream("/db/migration/V2__seed_exam_scheduling_data.sql")) {
+            migration=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var matcher=java.util.regex.Pattern.compile("\\$2[aby]\\$[0-9]{2}\\$[./A-Za-z0-9]{53}").matcher(migration);
+        assertTrue(matcher.find());
+        User seed=User.builder().id(2L).username("admin").email("legacy@example.test")
+                .passwordHash(matcher.group()).role(sampleRole).build();
+        sampleUser.setUsername("named-operator");
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of(2L));
+        when(userRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(seed));
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of(sampleUser));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.encode(any(CharSequence.class))).thenReturn("retired-random-fixture");
+        when(userRepository.countProductionEligibleAccountById(eq(sampleUser.getId()),any(),any())).thenReturn(1L);
+        userService.prepareProductionAccounts(prodSettings(false,null),productionEntityManager);
+        assertTrue(seed.isLocked());
+        assertNull(seed.getLockedUntil());
+        assertEquals(0,seed.getFailedAttempts());
+        assertFalse(UserService.ProductionRelease.seedCredential(seed));
+        verify(userRepository).save(seed);
+        verify(authSessions).revokeForUser(2L);
+        verify(userRepository,never()).save(sampleUser);
+        verify(userRepository).flush();
+        var annotation=UserService.class.getMethod("prepareProductionAccounts",UserService.ProductionSettings.class,jakarta.persistence.EntityManager.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(annotation);
+        assertEquals(org.springframework.transaction.annotation.Isolation.READ_COMMITTED,annotation.isolation());
+    }
+
+    @Test void productionInitialAdministratorCreatesOnceFromExplicitProtectedSecret(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        mockBootstrapStorage();
+        var passwordFile=temp.resolve("one-time");
+        byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);
+        java.nio.file.Files.writeString(passwordFile,java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(random));
+        java.util.Arrays.fill(random,(byte)0);
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of());
+        when(userRepository.findLoginCandidatesIn(any())).thenReturn(List.of());
+        when(roleRepository.findByRoleName("ROLE_ADMIN")).thenReturn(Optional.of(sampleRole));
+        when(passwordEncoder.encode(any(CharSequence.class))).thenReturn("new-admin-hash-fixture");
+        when(userRepository.countCrossColumnLoginConflicts(any())).thenReturn(0L);
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User u=invocation.getArgument(0);u.setId(77L);return u;
+        });
+        when(userRepository.countProductionEligibleAccountById(eq(77L),any(),any())).thenReturn(1L);
+        userService.prepareProductionAccounts(prodSettings(true,passwordFile.toString()),productionEntityManager);
+        var capture=org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(capture.capture());
+        User created=capture.getValue();
+        assertEquals("named-operator",created.getUsername());
+        assertFalse(created.isLocked());
+        assertEquals("ROLE_ADMIN",created.getRole().getRoleName());
+        assertEquals("new-admin-hash-fixture",created.getPasswordHash());
+        verify(userRepository).flush();
+    }
+
+
+    @Test void productionInitialAdministratorDatabaseCollationAliasRollsBackBeforeRetiringSeed(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        mockBootstrapStorage();
+        var passwordFile=temp.resolve("one-time");
+        byte[] entropy=new byte[32]; new java.security.SecureRandom().nextBytes(entropy);
+        java.nio.file.Files.writeString(passwordFile,java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(entropy));
+        java.util.Arrays.fill(entropy,(byte)0);
+        // Even an empty provisioned namespace may admit a string Java does not classify as reserved.
+        // DB positive eligibility is authoritative after the candidate is flushed.
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of());
+        when(userRepository.findLoginCandidatesIn(any())).thenReturn(List.of());
+        when(roleRepository.findByRoleName("ROLE_ADMIN")).thenReturn(Optional.of(sampleRole));
+        when(passwordEncoder.encode(any(CharSequence.class))).thenReturn("fresh-admin-hash-fixture");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User u=invocation.getArgument(0);u.setId(77L);return u;
+        });
+        when(userRepository.countProductionEligibleAccountById(eq(77L),any(),any())).thenReturn(0L);
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(true,passwordFile.toString()),productionEntityManager));
+        verify(userRepository).saveAndFlush(any(User.class));
+        verify(userRepository).countProductionEligibleAccountById(eq(77L),any(),any());
+        verify(userRepository,never()).save(any());
+        verify(userRepository,never()).flush();
+        verifyNoInteractions(authSessions);
+    }
+
+    @Test void productionExistingNamedAdministratorWithDatabaseCollationAliasRejectsBeforeMutation() {
+        mockBootstrapStorage();
+        sampleUser.setUsername("named-operator");
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of(sampleUser));
+        when(userRepository.findByIdForUpdate(sampleUser.getId())).thenReturn(Optional.of(sampleUser));
+        when(userRepository.countProductionEligibleAccountById(eq(sampleUser.getId()),any(),any())).thenReturn(0L);
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(false,null),productionEntityManager));
+        verify(userRepository,never()).saveAndFlush(any());
+        verify(userRepository,never()).save(any());
+        verifyNoInteractions(authSessions,passwordEncoder);
+    }
+
+    @Test void productionInitialAdministratorRejectsNoncanonicalSecretPath(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        mockBootstrapStorage();
+        var secret=temp.resolve("one-time");
+        byte[] entropy=new byte[32]; new java.security.SecureRandom().nextBytes(entropy);
+        java.nio.file.Files.writeString(secret,java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(entropy));
+        java.util.Arrays.fill(entropy,(byte)0);
+        var noncanonical=temp.resolve("..").resolve(temp.getFileName()).resolve("one-time");
+        assertEquals(secret,noncanonical.normalize());
+        when(userRepository.findProductionSeedCandidateIds(any(),any())).thenReturn(List.of());
+        when(userRepository.findLoginCandidates("named-operator")).thenReturn(List.of());
+        when(userRepository.findLoginCandidatesIn(any())).thenReturn(List.of());
+        when(roleRepository.findByRoleName("ROLE_ADMIN")).thenReturn(Optional.of(sampleRole));
+        assertThrows(IllegalStateException.class,()->userService.prepareProductionAccounts(prodSettings(true,noncanonical.toString()),productionEntityManager));
+        verifyNoInteractions(passwordEncoder,authSessions);
+        verify(userRepository,never()).saveAndFlush(any());
+    }
 }
 
