@@ -20,6 +20,32 @@ import java.io.ByteArrayInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogFormsTest {
+    @Test
+    void catalogNavigationRendersFacultyLinkOnlyForStaff() throws Exception {
+        var resolver = new org.thymeleaf.templateresolver.ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        resolver.setTemplateMode(org.thymeleaf.templatemode.TemplateMode.HTML);
+        var engine = new org.thymeleaf.spring6.SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+        var servlet = new org.springframework.mock.web.MockServletContext();
+        var application = org.thymeleaf.web.servlet.JakartaServletWebApplication.buildApplication(servlet);
+        var advice = new CatalogMvcAdvice();
+        for (String role : List.of("ADMIN", "EXAM_OFFICER", "TEACHER", "STUDENT")) {
+            var principal = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                    "test-user", "", List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role)));
+            var request = new org.springframework.mock.web.MockHttpServletRequest(servlet);
+            var response = new org.springframework.mock.web.MockHttpServletResponse();
+            var context = new org.thymeleaf.context.WebContext(application.buildExchange(request, response));
+            context.setVariable("staff", advice.staff(principal));
+            context.setVariable("teacher", advice.teacher(principal));
+            String html = engine.process("mvc/catalog/fragments", java.util.Set.of("nav"), context);
+            assertEquals(List.of("ADMIN", "EXAM_OFFICER").contains(role),
+                    html.contains("href=\"/mvc/catalog/faculties\""), role);
+            assertEquals(role.equals("TEACHER"),
+                    html.contains("href=\"/mvc/catalog/lecturers/my-busy-times\""), role);
+        }
+    }
 
     @Test
     void roomKeywordKeepsFiltersAndDelegatesPaging() {

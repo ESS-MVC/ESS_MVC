@@ -1,6 +1,6 @@
 <!doctype html><html xmlns:th="http://www.thymeleaf.org" lang="vi"><body>
 <nav th:fragment="nav" class="catalog-nav" aria-label="Danh mục ESS">
-<a th:href="@{/mvc/catalog/faculties}">Khoa</a>
+<a th:if="${staff}" th:href="@{/mvc/catalog/faculties}">Khoa</a>
 <a th:if="${staff}" th:href="@{/mvc/catalog/subjects}">Môn học</a>
 <a th:if="${staff}" th:href="@{/mvc/catalog/rooms}">Phòng thi</a>
 <a th:if="${staff}" th:href="@{/mvc/catalog/lecturers}">Giảng viên</a>
