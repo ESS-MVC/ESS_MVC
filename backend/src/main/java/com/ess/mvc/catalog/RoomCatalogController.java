@@ -52,8 +52,13 @@ public class RoomCatalogController {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER')")
     public String list(@RequestParam(required = false) String building, @RequestParam(required = false) RoomType roomType,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page, Model model) {
-        model.addAttribute("rows", service.searchRooms(building, roomType, page, CatalogUi.PAGE_SIZE));
+        String search = keyword == null ? "" : keyword.trim();
+        model.addAttribute("rows", search.isBlank()
+                ? service.searchRooms(building, roomType, page, CatalogUi.PAGE_SIZE)
+                : service.searchRooms(building, roomType, search, page, CatalogUi.PAGE_SIZE));
+        model.addAttribute("keyword", search);
         model.addAttribute("building", building);
         model.addAttribute("roomType", roomType);
         return CatalogUi.VIEW + "rooms";

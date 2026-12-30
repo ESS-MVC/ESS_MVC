@@ -18,6 +18,8 @@ public interface SubjectService {
 
     PageResponse<SubjectDTO> searchSubjectsPaged(String faculty, String examFormat, int page, int size);
 
+    PageResponse<SubjectDTO> searchSubjectsPaged(String faculty, String examFormat, String keyword, int page, int size);
+
     record WarningScope(Long id, String academicTerm, String status) {}
     List<WarningScope> resourceWarningScopes();
     List<SubjectResourceWarningDTO> checkSpecialRoomShortages(String academicTerm, Long scheduleId);

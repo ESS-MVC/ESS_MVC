@@ -119,12 +119,25 @@ public class SubjectServiceImpl implements SubjectService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<SubjectDTO> searchSubjectsPaged(String faculty, String examFormat, int page, int size) {
+        return searchSubjectsPaged(faculty, examFormat, null, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<SubjectDTO> searchSubjectsPaged(String faculty, String examFormat, String keyword, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 200);
-        Page<Subject> result = subjectRepository.search(
-                normalizeFilter(faculty),
-                normalizeFilter(examFormat),
-                PageRequest.of(safePage, safeSize, Sort.by("subjectCode").ascending()));
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by("subjectCode").ascending());
+        String normalizedFaculty = normalizeFilter(faculty);
+        String normalizedFormat = normalizeFilter(examFormat);
+        String search = normalizeFilter(keyword);
+        Page<Subject> result;
+        if (search == null) {
+            result = subjectRepository.search(normalizedFaculty, normalizedFormat, pageable);
+        } else {
+            String pattern = "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            result = subjectRepository.searchWithKeyword(normalizedFaculty, normalizedFormat, pattern, pageable);
+        }
         return PageResponse.<SubjectDTO>builder()
                 .items(result.getContent().stream().map(this::toDTO).toList())
                 .page(result.getNumber())

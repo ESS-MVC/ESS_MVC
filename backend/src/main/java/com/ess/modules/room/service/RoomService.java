@@ -68,10 +68,15 @@ public class RoomService {
     /** Danh sách có phân trang, lọc theo tòa nhà / loại phòng (tham số null thì bỏ qua). */
     @Transactional(readOnly = true)
     public PageResponse<RoomDTO> searchRooms(String building, RoomType roomType, int page, int size) {
+        return searchRooms(building, roomType, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomDTO> searchRooms(String building, RoomType roomType, String keyword, int page, int size) {
         PageRequest pageable = PageRequest.of(
                 Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), BY_ROOM_CODE);
         Page<RoomDTO> result = roomRepository
-                .findAll(buildSpecification(building, roomType), pageable)
+                .findAll(buildSpecification(building, roomType, keyword), pageable)
                 .map(this::mapToDTO);
         return PageResponse.<RoomDTO>builder()
                 .items(result.getContent())
@@ -315,6 +320,10 @@ public class RoomService {
     }
 
     private Specification<Room> buildSpecification(String building, RoomType roomType) {
+        return buildSpecification(building, roomType, null);
+    }
+
+    private Specification<Room> buildSpecification(String building, RoomType roomType, String keyword) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (building != null && !building.isBlank()) {
@@ -323,6 +332,11 @@ public class RoomService {
             }
             if (roomType != null) {
                 predicates.add(cb.equal(root.get("roomType"), roomType.name()));
+            }
+            if (keyword != null && !keyword.isBlank()) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT)
+                        .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+                predicates.add(cb.like(cb.lower(root.get("roomCode")), pattern, '!'));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };

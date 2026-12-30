@@ -69,8 +69,13 @@ public class SubjectCatalogController {
     @PreAuthorize("hasAnyRole('ADMIN','EXAM_OFFICER')")
     public String list(@RequestParam(required = false) String faculty,
             @RequestParam(required = false) String examFormat,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page, Model model) {
-        model.addAttribute("rows", service.searchSubjectsPaged(faculty, examFormat, page, CatalogUi.PAGE_SIZE));
+        String search = keyword == null ? "" : keyword.trim();
+        model.addAttribute("rows", search.isBlank()
+                ? service.searchSubjectsPaged(faculty, examFormat, page, CatalogUi.PAGE_SIZE)
+                : service.searchSubjectsPaged(faculty, examFormat, search, page, CatalogUi.PAGE_SIZE));
+        model.addAttribute("keyword", search);
         model.addAttribute("faculties", faculties.getFaculties());
         model.addAttribute("formats", ALL_FORMATS);
         model.addAttribute("faculty", faculty);

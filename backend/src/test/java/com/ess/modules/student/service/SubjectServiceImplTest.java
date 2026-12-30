@@ -53,6 +53,19 @@ import static org.mockito.Mockito.when;
 @DisplayName("[ESS-50] SubjectServiceImpl Enterprise Unit Tests")
 class SubjectServiceImplTest {
 
+    @Test
+    void keywordSearchBindsLiteralWildcardsBeforePaging() {
+        var pageable = org.springframework.data.domain.PageRequest.of(2, 20, Sort.by("subjectCode").ascending());
+        when(subjectRepository.searchWithKeyword("CNTT", "ESSAY", "%A!!!%!_B'%", pageable))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(), pageable, 41));
+        var result = subjectService.searchSubjectsPaged(" CNTT ", " ESSAY ", " A!%_B' ", 2, 20);
+        assertThat(result.getTotalElements()).isEqualTo(41);
+        assertThat(result.getTotalPages()).isEqualTo(3);
+        verify(subjectRepository).searchWithKeyword("CNTT", "ESSAY", "%A!!!%!_B'%", pageable);
+        verify(subjectRepository, never()).findAll();
+    }
+
+
     @Mock
     private SubjectRepository subjectRepository;
     @Mock 

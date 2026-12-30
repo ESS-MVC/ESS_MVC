@@ -20,6 +20,32 @@ import java.io.ByteArrayInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogFormsTest {
+
+    @Test
+    void roomKeywordKeepsFiltersAndDelegatesPaging() {
+        var service = mock(RoomService.class);
+        var model = new ExtendedModelMap();
+        assertEquals("mvc/catalog/rooms", new RoomCatalogController(service)
+                .list("A", RoomType.STANDARD, " R%_ ", 2, model));
+        verify(service).searchRooms("A", RoomType.STANDARD, "R%_", 2, CatalogUi.PAGE_SIZE);
+        assertEquals("R%_", model.get("keyword"));
+        assertEquals("A", model.get("building"));
+        assertEquals(RoomType.STANDARD, model.get("roomType"));
+    }
+
+    @Test
+    void subjectKeywordKeepsFiltersAndDelegatesPaging() {
+        var service = mock(com.ess.modules.student.service.SubjectService.class);
+        var faculties = mock(com.ess.modules.lecturer.service.FacultyService.class);
+        var model = new ExtendedModelMap();
+        assertEquals("mvc/catalog/subjects", new SubjectCatalogController(service, faculties)
+                .list("CNTT", "ESSAY", "  Đồ án  ", 1, model));
+        verify(service).searchSubjectsPaged("CNTT", "ESSAY", "Đồ án", 1, CatalogUi.PAGE_SIZE);
+        assertEquals("Đồ án", model.get("keyword"));
+        assertEquals("CNTT", model.get("faculty"));
+        assertEquals("ESSAY", model.get("examFormat"));
+    }
+
     @Test
     void staffCanReadRoomDetailWithoutInvokingMutation() throws Exception {
         var service = mock(RoomService.class);
