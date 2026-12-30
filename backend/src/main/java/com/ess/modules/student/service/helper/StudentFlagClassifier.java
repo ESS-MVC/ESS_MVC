@@ -111,10 +111,10 @@ public class StudentFlagClassifier {
      */
     public List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Map<String, Subject> subjectsByCode) {
         return classifyStudentDTOs(studentList, generalSubjectFromCatalog(subjectsByCode),
-                this::extractDtoCohort, this::cleanFacultyName);
+                this::extractDtoCohort, this::cleanFacultyName, false);
     }
 
-    /** Exact same classification and tie iteration; only memoize pure normalization per management request. */
+    /** Same classification and tie iteration; request-local normalization and compact frequency aggregation. */
     public List<StudentDTO> classifyManagementStudentDTOs(List<StudentDTO> studentList,
                                                           Map<String, Subject> subjectsByCode) {
         return classifyManagementStudentDTOs(studentList, generalSubjectFromCatalog(subjectsByCode));
@@ -155,19 +155,23 @@ public class StudentFlagClassifier {
             if (faculties.size() < 4_096) faculties.put(key, value);
             return value;
         };
-        return classifyStudentDTOs(studentList, isGeneralSubject, cohortReader, facultyReader);
+        return classifyStudentDTOs(studentList, isGeneralSubject, cohortReader, facultyReader, true);
     }
 
     private List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Predicate<String> isGeneralSubject,
                                                  Function<StudentDTO, CohortToken> cohortReader,
-                                                 Function<String, String> facultyReader) {
+                                                 Function<String, String> facultyReader, boolean compactFaculty) {
         if (studentList == null || studentList.isEmpty()) {
             return studentList;
         }
 
         Integer referenceCohort = resolveReferenceCohort(studentList, cohortReader);
-        Map<String, String> subjectHostFaculties = resolveHostFacultiesBySubject(studentList, facultyReader);
-        String batchHostFaculty = findDominantValue(studentList.stream()
+        Map<String, String> subjectHostFaculties = compactFaculty
+                ? resolveCompactHostFacultiesBySubject(studentList, facultyReader)
+                : resolveHostFacultiesBySubject(studentList, facultyReader);
+        String batchHostFaculty = compactFaculty
+                ? resolveCompactBatchHostFaculty(studentList, facultyReader)
+                : findDominantValue(studentList.stream()
                 .map(StudentDTO::getFaculty)
                 .map(facultyReader)
                 .filter(s -> !s.isEmpty())
@@ -365,6 +369,39 @@ public class StudentFlagClassifier {
         return result;
     }
 
+    /**
+     * Count management faculties in encounter order instead of retaining one list entry per row.
+     * Default HashMap and the same dominant selector preserve the legacy tie behavior.
+     */
+    private Map<String, String> resolveCompactHostFacultiesBySubject(List<StudentDTO> studentList,
+                                                                    Function<String, String> facultyReader) {
+        Map<String, Map<String, Integer>> grouped = new HashMap<>();
+        for (StudentDTO dto : studentList) {
+            String subjectCode = dto.getSubjectCode();
+            String cleanFaculty = facultyReader.apply(dto.getFaculty());
+            if (subjectCode != null && !subjectCode.isBlank() && !cleanFaculty.isEmpty()) {
+                grouped.computeIfAbsent(subjectCode, key -> new HashMap<>())
+                        .merge(cleanFaculty, 1, Integer::sum);
+            }
+        }
+        Map<String, String> result = new HashMap<>();
+        grouped.forEach((subjectCode, counts) -> Optional.ofNullable(dominantFromCounts(counts))
+                .ifPresent(host -> result.put(subjectCode, host)));
+        return result;
+    }
+
+    private String resolveCompactBatchHostFaculty(List<StudentDTO> studentList,
+                                                    Function<String, String> facultyReader) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (StudentDTO dto : studentList) {
+            String cleanFaculty = facultyReader.apply(dto.getFaculty());
+            if (!cleanFaculty.isEmpty()) {
+                counts.merge(cleanFaculty, 1, Integer::sum);
+            }
+        }
+        return dominantFromCounts(counts);
+    }
+
     private String findDominantValue(List<String> values) {
         if (values == null || values.isEmpty()) {
             return null;
@@ -375,6 +412,10 @@ public class StudentFlagClassifier {
                 counts.merge(val, 1, Integer::sum);
             }
         }
+        return dominantFromCounts(counts);
+    }
+
+    private String dominantFromCounts(Map<String, Integer> counts) {
         return counts.entrySet().stream()
                 .max(Map.Entry.comparingByValue())
                 .map(Map.Entry::getKey)

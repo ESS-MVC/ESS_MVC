@@ -1559,4 +1559,112 @@ class StudentServiceTest {
                 s == null ? null : s.getCohortYear()};
     }
 
+
+    @Test
+    void managementCompactIndexPreservesAmbiguityAndLegacyKeyCollisions() {
+        var p = ExamSchedule.builder().id(1L).academicTerm("T1").status("PUBLISHED").build();
+        var q = ExamSchedule.builder().id(2L).academicTerm("T2").status("PUBLISHED").build();
+        var n = ExamSchedule.builder().id(3L).academicTerm(null).status("PUBLISHED").build();
+        var b = ExamSchedule.builder().id(4L).academicTerm(" ").status("PUBLISHED").build();
+        var pipe = ExamSchedule.builder().id(5L).academicTerm("X|Y").status("PUBLISHED").build();
+        var s = Subject.builder().subjectCode("SUB").subjectName("Course").build();
+        var c = Subject.builder().subjectCode("COURSE").subjectName("Course").build();
+        var regs = List.of(
+                managementRegistration(1L, "S1", s, p),
+                managementRegistration(2L, "S1", s, q),
+                managementRegistration(3L, "S1", s, n),
+                managementRegistration(4L, "S2", s, b),
+                managementRegistration(5L, "S3", s, n),
+                managementRegistration(6L, "A_B", c, p),
+                managementRegistration(7L, "S4", c, pipe));
+        var student = Student.builder().id(99L).fullName("Student One").className("K46")
+                .faculty("An").cohortYear(46).build();
+        var enrollments = List.of(
+                managementEnrollment(101L, "S1", "SUB", "T1", EnrollmentType.RETAKE, student),
+                managementEnrollment(102L, " s1 ", "sub ", " t1 ", EnrollmentType.ADVANCED, student),
+                managementEnrollment(103L, "S1", "SUB", "T1", EnrollmentType.COMPOSITE, student),
+                managementEnrollment(104L, "S1", "SUB", "T2", EnrollmentType.RETAKE, student),
+                managementEnrollment(105L, "S2", "SUB", "T3", EnrollmentType.COMPOSITE, student),
+                managementEnrollment(106L, "S3", "SUB", "T3", EnrollmentType.ADVANCED, student),
+                managementEnrollment(107L, "S4", "COURSE|X", "Y", EnrollmentType.RETAKE, student),
+                managementEnrollment(108L, "S4", "COURSE", "X|Y", EnrollmentType.ADVANCED, student),
+                managementEnrollment(109L, "A", "B_COURSE", "T1", EnrollmentType.COMPOSITE, student));
+        when(registrationRepository.findAll()).thenReturn(regs);
+        when(studentEnrollmentRepository.findAll()).thenReturn(enrollments);
+        when(registrationRepository.findManagementRows()).thenReturn(
+                regs.stream().map(StudentServiceTest::registrationProjection).toList());
+        when(studentEnrollmentRepository.findManagementRows()).thenReturn(
+                enrollments.stream().map(StudentServiceTest::enrollmentProjection).toList());
+        mockBulkLookup(code -> null);
+
+        var legacy = studentService.getAllRegistrations();
+        var page = studentService.getManagementPage(null, null, null, PageRequest.of(0, 30));
+        assertThat(page.getTotalElements()).isEqualTo(12);
+        assertThat(page.getContent()).usingRecursiveComparison().isEqualTo(legacy);
+        assertThat(page.getContent()).extracting(StudentDTO::getId)
+                .containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 101L, 102L, 103L, 107L, 108L);
+        assertThat(page.getContent().subList(0, 7)).extracting(StudentDTO::getEnrollmentId)
+                .containsExactly(null, 104L, null, 105L, 106L, 109L, null);
+        assertThat(page.getContent().get(3).getSemesterId()).isEqualTo(" ");
+        assertThat(page.getContent().get(4).getSemesterId()).isEqualTo("T3");
+        assertThat(page.getContent().get(1).getNote()).isEqualTo("Explicit RETAKE");
+        assertThat(page.getContent().get(3).getNote()).isEqualTo("Explicit COMPOSITE");
+        assertThat(page.getContent().get(4).getNote()).isEqualTo("Explicit ADVANCED");
+        assertThat(page.getContent().get(5).isCrossEnrolled()).isTrue();
+        assertThat(page.getContent().get(1).isRetake()).isTrue();
+        assertThat(page.getContent().get(4).isAccelerated()).isTrue();
+    }
+
+
+    @Test
+    void managementFacultyAggregationPreservesHashMapTiesAndLegacyClassifier() {
+        assertThat("an".hashCode()).isEqualTo("c0".hashCode());
+        var classifier = new StudentFlagClassifier(46);
+        for (boolean reverse : List.of(false, true)) {
+            String first = reverse ? "c0" : "an";
+            String second = reverse ? "an" : "c0";
+            var legacy = facultyTieRows(first, second);
+            var management = facultyTieRows(first, second);
+            classifier.classifyStudentDTOs(legacy, Map.of());
+            classifier.classifyManagementStudentDTOsWithGeneralFlags(management, Map.of());
+            assertThat(management).usingRecursiveComparison().isEqualTo(legacy);
+            // The legacy HashMap.merge/default encounter traversal decides an equal-count tie.
+            // In particular, the colliding second key is visited first on JDK 25.
+            var tieCounts = new java.util.HashMap<String, Integer>();
+            tieCounts.merge(first, 1, Integer::sum);
+            tieCounts.merge(second, 1, Integer::sum);
+            String host = tieCounts.entrySet().stream().max(Map.Entry.comparingByValue())
+                    .orElseThrow().getKey();
+            assertThat(management.get(0).getEnrollmentType()).isEqualTo(
+                    host.equals(first) ? EnrollmentType.REGULAR : EnrollmentType.COMPOSITE);
+            assertThat(management.get(1).getEnrollmentType()).isEqualTo(
+                    host.equals(second) ? EnrollmentType.REGULAR : EnrollmentType.COMPOSITE);
+            assertThat(management.subList(0, 2)).extracting(StudentDTO::getEnrollmentType)
+                    .containsExactlyInAnyOrder(EnrollmentType.REGULAR, EnrollmentType.COMPOSITE);
+            assertThat(management.get(2).getEnrollmentType()).isEqualTo(EnrollmentType.REGULAR);
+            assertThat(management.get(3).getEnrollmentType()).isEqualTo(EnrollmentType.RETAKE);
+            assertThat(management.get(3).isAccelerated()).isTrue();
+            assertThat(management.get(3).isCrossEnrolled()).isTrue();
+        }
+    }
+
+    private static List<StudentDTO> facultyTieRows(String first, String second) {
+        var rows = new ArrayList<StudentDTO>();
+        rows.add(StudentDTO.builder().id(1L).subjectCode("RAW").faculty(first).cohort("K46").build());
+        rows.add(StudentDTO.builder().id(2L).subjectCode("RAW").faculty(second).cohort("K46").build());
+        rows.add(StudentDTO.builder().id(3L).subjectCode("raw").faculty(second).cohort("K46").build());
+        rows.add(StudentDTO.builder().id(4L).subjectCode("raw").faculty(second).cohort("K47")
+                .isRetake(true).isAccelerated(true).isCrossEnrolled(true).build());
+        rows.add(StudentDTO.builder().id(5L).subjectCode(null).faculty("Khoa " + first).cohort("K46").build());
+        rows.add(StudentDTO.builder().id(6L).subjectCode(" ").faculty(second).cohort("K46").build());
+        rows.add(StudentDTO.builder().id(7L).subjectCode(" ").faculty(null).cohort(null).build());
+        // Many colliding/default-capacity buckets exercise resize and tie traversal independently
+        // of lexical sort, insertion-order maps, or a pre-sized inner frequency table.
+        for (int i = 0; i < 32; i++) {
+            rows.add(StudentDTO.builder().id(100L + i).subjectCode("OTHER")
+                    .faculty("faculty-" + i).cohort(i % 2 == 0 ? "K46" : "K47").build());
+        }
+        return rows;
+    }
+
 }

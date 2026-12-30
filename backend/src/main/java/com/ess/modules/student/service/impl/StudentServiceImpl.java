@@ -697,14 +697,19 @@ public class StudentServiceImpl implements StudentService {
             return classifyRegistrations(new ArrayList<>(regDtos), management);
         }
 
-        Map<String, List<StudentDTO>> enrollmentsByScopedKey = new LinkedHashMap<>();
-        Map<String, List<StudentDTO>> enrollmentsByBaseKey = new LinkedHashMap<>();
+        EnrollmentIndex enrollmentsByScopedKey = new EnrollmentIndex(management);
+        // The management path never consults the base index if every registration has a term.
+        boolean needsBaseIndex = !management || regDtos.stream().anyMatch(reg ->
+                reg.getSemesterId() == null || reg.getSemesterId().isBlank());
+        EnrollmentIndex enrollmentsByBaseKey = needsBaseIndex ? new EnrollmentIndex(management) : null;
         for (StudentDTO enrollmentDto : enrollmentDtos) {
             String scopedKey = buildScopedEnrollmentKey(
                     enrollmentDto.getMssv(), enrollmentDto.getSubjectCode(), enrollmentDto.getSemesterId());
-            enrollmentsByScopedKey.computeIfAbsent(scopedKey, k -> new ArrayList<>()).add(enrollmentDto);
-            String baseKey = buildDedupeKey(enrollmentDto.getMssv(), enrollmentDto.getSubjectCode());
-            enrollmentsByBaseKey.computeIfAbsent(baseKey, k -> new ArrayList<>()).add(enrollmentDto);
+            enrollmentsByScopedKey.add(scopedKey, enrollmentDto);
+            if (enrollmentsByBaseKey != null) {
+                String baseKey = buildDedupeKey(enrollmentDto.getMssv(), enrollmentDto.getSubjectCode());
+                enrollmentsByBaseKey.add(baseKey, enrollmentDto);
+            }
         }
 
         Set<Long> matchedEnrollmentIds = new HashSet<>();
@@ -715,16 +720,10 @@ public class StudentServiceImpl implements StudentService {
             if (regDto.getSemesterId() != null && !regDto.getSemesterId().isBlank()) {
                 String scopedKey = buildScopedEnrollmentKey(
                         regDto.getMssv(), regDto.getSubjectCode(), regDto.getSemesterId());
-                List<StudentDTO> scopedMatches = enrollmentsByScopedKey.get(scopedKey);
-                if (scopedMatches != null && scopedMatches.size() == 1) {
-                    matchedEnrollment = scopedMatches.get(0);
-                }
+                matchedEnrollment = enrollmentsByScopedKey.unique(scopedKey);
             } else {
                 String baseKey = buildDedupeKey(regDto.getMssv(), regDto.getSubjectCode());
-                List<StudentDTO> baseMatches = enrollmentsByBaseKey.get(baseKey);
-                if (baseMatches != null && baseMatches.size() == 1) {
-                    matchedEnrollment = baseMatches.get(0);
-                }
+                matchedEnrollment = enrollmentsByBaseKey.unique(baseKey);
             }
 
             if (matchedEnrollment != null) {
@@ -757,6 +756,41 @@ public class StudentServiceImpl implements StudentService {
         }
 
         return classifyRegistrations(result, management);
+    }
+
+    /**
+     * Only uniqueness matters for a lookup. The compact management index stores a null value
+     * for an ambiguous key, which must stay ambiguous even after a third matching enrollment.
+     * The legacy index retains its existing list-based behavior for other callers.
+     */
+    private static final class EnrollmentIndex {
+        private final Map<String, StudentDTO> compact;
+        private final Map<String, List<StudentDTO>> legacy;
+
+        private EnrollmentIndex(boolean management) {
+            compact = management ? new HashMap<>() : null;
+            legacy = management ? null : new LinkedHashMap<>();
+        }
+
+        void add(String key, StudentDTO enrollment) {
+            if (compact != null) {
+                if (compact.containsKey(key)) {
+                    compact.put(key, null);
+                } else {
+                    compact.put(key, enrollment);
+                }
+            } else {
+                legacy.computeIfAbsent(key, ignored -> new ArrayList<>()).add(enrollment);
+            }
+        }
+
+        StudentDTO unique(String key) {
+            if (compact != null) {
+                return compact.get(key);
+            }
+            List<StudentDTO> matches = legacy.get(key);
+            return matches != null && matches.size() == 1 ? matches.get(0) : null;
+        }
     }
 
     private String buildScopedEnrollmentKey(String mssv, String subjectCode, String semesterId) {
