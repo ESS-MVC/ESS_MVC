@@ -37,6 +37,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,15 +53,18 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 
 @Slf4j
 @Service
@@ -671,13 +675,16 @@ public class StudentServiceImpl implements StudentService {
         if (studentList == null || studentList.isEmpty()) {
             return studentList;
         }
-        Map<String, Subject> subjectsByCode = loadSubjectsByCodes(studentList.stream()
+        List<String> subjectCodes = studentList.stream()
                 .map(StudentDTO::getSubjectCode)
                 .filter(Objects::nonNull)
                 .filter(s -> !s.isBlank())
-                .toList());
-        return management ? flagClassifier.classifyManagementStudentDTOs(studentList, subjectsByCode)
-                : flagClassifier.classifyStudentDTOs(studentList, subjectsByCode);
+                .toList();
+        if (management) {
+            return flagClassifier.classifyManagementStudentDTOsWithGeneralFlags(
+                    studentList, loadManagementGeneralFlags(subjectCodes));
+        }
+        return flagClassifier.classifyStudentDTOs(studentList, loadSubjectsByCodes(subjectCodes));
     }
 
     private List<StudentDTO> mergeAndClassify(List<StudentDTO> regDtos, List<StudentDTO> enrollmentDtos) {
@@ -895,6 +902,75 @@ public class StudentServiceImpl implements StudentService {
                 || (state instanceof byte[] bytes && bytes.length == 1 && bytes[0] == 0)
                 || (state instanceof String text && ("0".equals(text) || "false".equalsIgnoreCase(text)));
         return unlocked && ("DRAFT".equalsIgnoreCase(status) || "ADJUSTED".equalsIgnoreCase(status));
+    }
+
+    private static final int MANAGEMENT_SUBJECT_LOOKUP_BATCH = 200;
+
+    /** Management requests need only the general flag, not managed Subject entities.
+     * Each UNION branch retains the same DB equality predicate as the legacy lookup.
+     * The ordinal maps results back to the exact raw key, including collation aliases.
+     */
+    private Map<String, Boolean> loadManagementGeneralFlags(List<String> subjectCodes) {
+        List<String> keys = new ArrayList<>(new LinkedHashSet<>(subjectCodes));
+        Map<String, Boolean> flags = new HashMap<>();
+        for (int offset = 0; offset < keys.size(); offset += MANAGEMENT_SUBJECT_LOOKUP_BATCH) {
+            int count = Math.min(MANAGEMENT_SUBJECT_LOOKUP_BATCH, keys.size() - offset);
+            StringJoiner sql = new StringJoiner(" UNION ALL ");
+            for (int i = 0; i < count; i++) {
+                sql.add("SELECT " + i + " AS lookup_ordinal,s.id,s.is_general FROM subjects s WHERE s.subject_code = ?" + (i + 1));
+            }
+            Query query = entityManager.createNativeQuery(sql.toString());
+            for (int i = 0; i < count; i++) {
+                query.setParameter(i + 1, keys.get(offset + i));
+            }
+            boolean[] seen = new boolean[count];
+            for (Object item : query.getResultList()) {
+                if (!(item instanceof Object[] row) || row.length != 3 || !(row[1] instanceof Number id)) {
+                    throw new IllegalStateException("Invalid management subject lookup row");
+                }
+                try {
+                    if (new BigDecimal(id.toString()).longValueExact() <= 0) {
+                        throw new IllegalStateException("Invalid management subject identity");
+                    }
+                } catch (NumberFormatException | ArithmeticException ex) {
+                    throw new IllegalStateException("Invalid management subject identity", ex);
+                }
+                int ordinal = exactLookupInteger(row[0]);
+                if (ordinal < 0 || ordinal >= count || seen[ordinal]) {
+                    throw new IllegalStateException("Invalid or duplicate management subject lookup ordinal");
+                }
+                seen[ordinal] = true;
+                flags.put(keys.get(offset + ordinal), decodeManagementGeneralFlag(row[2]));
+            }
+        }
+        return flags;
+    }
+
+    private static int exactLookupInteger(Object value) {
+        if (!(value instanceof Number number)) {
+            throw new IllegalStateException("Invalid management subject lookup number");
+        }
+        try {
+            return new BigDecimal(number.toString()).intValueExact();
+        } catch (NumberFormatException | ArithmeticException ex) {
+            throw new IllegalStateException("Invalid management subject lookup integer", ex);
+        }
+    }
+
+    private static boolean decodeManagementGeneralFlag(Object value) {
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        int number;
+        if (value instanceof byte[] bytes && bytes.length == 1) {
+            number = bytes[0];
+        } else {
+            number = exactLookupInteger(value);
+        }
+        if (number != 0 && number != 1) {
+            throw new IllegalStateException("Invalid management subject general flag");
+        }
+        return number == 1;
     }
 
     private Map<String, Subject> loadSubjectsByCodes(List<String> subjectCodes) {

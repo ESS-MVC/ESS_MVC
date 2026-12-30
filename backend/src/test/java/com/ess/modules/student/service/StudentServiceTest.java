@@ -23,6 +23,9 @@ import com.ess.modules.student.repository.SubjectRepository;
 import com.ess.modules.student.service.helper.StudentFlagClassifier;
 import com.ess.modules.student.service.helper.StudentImportHelper;
 import com.ess.modules.student.service.impl.StudentServiceImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.NonUniqueResultException;
+import jakarta.persistence.Query;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -31,6 +34,10 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -42,8 +49,15 @@ import org.springframework.mock.web.MockMultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Collections;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,13 +68,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class StudentServiceTest {
+
+    @Mock
+    private EntityManager entityManager;
 
     @Mock
     private StudentRepository studentRepository;
@@ -1144,6 +1165,7 @@ class StudentServiceTest {
         when(studentEnrollmentRepository.findManagementRows()).thenReturn(
                 enrollments.stream().map(StudentServiceTest::enrollmentProjection).toList());
 
+        mockBulkLookup(code -> null);
         var all = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
         assertThat(all.getTotalElements()).isEqualTo(8);
         assertThat(all.getContent()).usingRecursiveComparison().ignoringFields("sbd", "seatNumber")
@@ -1186,6 +1208,9 @@ class StudentServiceTest {
                 .getTotalElements()).isZero();
         verify(registrationRepository, times(1)).findAll();
         verify(studentEnrollmentRepository, times(1)).findAll();
+        verify(subjectRepository, times(1)).findBySubjectCode("MH01");
+        verify(subjectRepository, times(1)).findBySubjectCode("MH02");
+        verifyNoMoreInteractions(subjectRepository);
     }
 
     @Test
@@ -1212,6 +1237,7 @@ class StudentServiceTest {
         when(studentEnrollmentRepository.findManagementRows()).thenReturn(List.of());
 
         var legacy = studentService.getAllRegistrations();
+        mockBulkLookup(code -> null);
         var first = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
         assertThat(first.getContent()).usingRecursiveComparison().isEqualTo(legacy);
         // Same registration/student IDs across calls, changed raw text and classification inputs.
@@ -1227,6 +1253,278 @@ class StudentServiceTest {
         assertThat(first.getContent().getFirst().getFirstName()).isEqualTo("An");
         assertThat(first.getTotalElements()).isEqualTo(3);
         assertThat(second.getTotalElements()).isEqualTo(3);
+        verify(subjectRepository, times(2)).findBySubjectCode("COL01");
+        verifyNoMoreInteractions(subjectRepository);
+    }
+
+    @Test
+    void managementOraclePreservesRawLookupKeysAmbiguousEnrollmentsAndVisibility() {
+        // Repository answer intentionally models DB aliases; it does not establish native collation.
+        String composed = "M\u00c301";
+        String decomposed = "MA\u030301";
+        var canonical = Subject.builder().subjectCode(composed).subjectName("Subject")
+                .isGeneral(true).build();
+        var other = Subject.builder().subjectCode("OTHER").subjectName("Other").build();
+        var codes = java.util.Arrays.asList(composed, "ma01", composed + " ", decomposed,
+                "OTHER", "MISSING", null, "   ");
+        var published = ExamSchedule.builder().id(101L).academicTerm("2026.1").status("PUBLISHED").build();
+        var draft = ExamSchedule.builder().id(102L).academicTerm("2026.1").status("DRAFT").build();
+        var archived = ExamSchedule.builder().id(103L).academicTerm("2026.1").status("ARCHIVED").build();
+        var records = new ArrayList<StudentRegistration>();
+        for (int i = 0; i < codes.size(); i++) {
+            var raw = Subject.builder().subjectCode(codes.get(i)).subjectName("Course").build();
+            records.add(managementRegistration(i + 1L, "46SV01", raw,
+                    i == 1 ? draft : i == 2 ? archived : published));
+        }
+        var student = Student.builder().id(99L).fullName("Student One").className("K46")
+                .faculty("Khoa To\u00e1n").cohortYear(46).build();
+        var enrollments = List.of(
+                managementEnrollment(201L, "46SV01", composed, "2026.1", EnrollmentType.RETAKE, student),
+                managementEnrollment(202L, "46SV01", composed, "2026.1", EnrollmentType.ADVANCED, student),
+                managementEnrollment(203L, "46SV01", "ma01", "2026.2", EnrollmentType.COMPOSITE, student));
+        when(registrationRepository.findAll()).thenReturn(records);
+        when(studentEnrollmentRepository.findAll()).thenReturn(enrollments);
+        when(registrationRepository.findManagementRows()).thenReturn(
+                records.stream().map(StudentServiceTest::registrationProjection).toList());
+        when(studentEnrollmentRepository.findManagementRows()).thenReturn(
+                enrollments.stream().map(StudentServiceTest::enrollmentProjection).toList());
+        when(subjectRepository.findBySubjectCode(any())).thenAnswer(invocation -> {
+            String code = invocation.getArgument(0);
+            if (code.equals("OTHER")) return Optional.of(other);
+            if (code.equals("MISSING")) return Optional.empty();
+            assertThat(code).isIn(composed, "ma01", composed + " ", decomposed);
+            return Optional.of(canonical);
+        });
+
+        // Independent legacy DTO path is the baseline oracle; explicitly mask its hidden roster data.
+        var expected = studentService.getAllRegistrations();
+        assertThat(expected).extracting(StudentDTO::getId)
+                .containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 201L, 202L, 203L);
+        expected.stream().filter(dto -> !"PUBLISHED".equals(dto.getScheduleStatus())).forEach(dto -> {
+            dto.setSbd(null);
+            dto.setSeatNumber(0);
+        });
+
+        mockBulkLookup(code -> code.equals("MISSING") ? null : !code.equals("OTHER"));
+        var actual = studentService.getManagementPage(null, null, null, PageRequest.of(0, 20));
+        assertThat(actual.getTotalElements()).isEqualTo(11);
+        assertThat(actual.getContent()).usingRecursiveComparison().isEqualTo(expected);
+        assertThat(actual.getContent().subList(0, 8)).extracting(StudentDTO::getSubjectCode)
+                .containsExactlyElementsOf(codes);
+        assertThat(actual.getContent().subList(0, 8)).extracting(StudentDTO::getEnrollmentId)
+                .containsOnlyNulls();
+        assertThat(actual.getContent().subList(8, 11)).extracting(StudentDTO::getEnrollmentType)
+                .containsExactly(EnrollmentType.RETAKE, EnrollmentType.ADVANCED, EnrollmentType.COMPOSITE);
+        assertThat(actual.getContent().get(0).getSbd()).isEqualTo("SBD1");
+        assertThat(actual.getContent().get(0).getSeatNumber()).isEqualTo(1);
+        assertThat(actual.getContent().subList(1, 3)).extracting(StudentDTO::getSbd).containsOnlyNulls();
+        assertThat(actual.getContent().subList(1, 3)).extracting(StudentDTO::getSeatNumber)
+                .containsExactly(0, 0);
+        assertThat(records.get(1).getSbd()).isEqualTo("SBD2");
+        assertThat(records.get(2).getSbd()).isEqualTo("SBD3");
+
+        // Capture lookup shape before another management request: exact raw keys, missing codes absent.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Boolean>> lookup = ArgumentCaptor.forClass(Map.class);
+        verify(flagClassifier).classifyManagementStudentDTOsWithGeneralFlags(any(), lookup.capture());
+        assertThat(lookup.getValue()).containsOnlyKeys(composed, "ma01", composed + " ", decomposed, "OTHER");
+        for (String alias : List.of(composed, "ma01", composed + " ", decomposed)) {
+            assertThat(lookup.getValue().get(alias)).isTrue();
+        }
+        assertThat(lookup.getValue().get("OTHER")).isFalse();
+
+        var filtered = studentService.getManagementPage("46sv01", "2026.1", null, PageRequest.of(1, 3));
+        assertThat(filtered.getTotalElements()).isEqualTo(10);
+        assertThat(filtered.getContent()).usingRecursiveComparison().isEqualTo(expected.subList(3, 6));
+        for (String rawLookup : List.of(composed, "ma01", composed + " ", decomposed, "OTHER", "MISSING")) {
+            verify(subjectRepository).findBySubjectCode(rawLookup);
+        }
+        verifyNoMoreInteractions(subjectRepository);
+    }
+
+    /**
+     * Native provider contract is mocked deliberately: this verifies ordinal/parameter assembly and
+     * result decoding, not DB equality/collation. The isolated MariaDB oracle covers the latter.
+     */
+    private List<List<String>> mockBulkLookup(Function<String, Boolean> resultForCode) {
+        return mockBulkRows(codes -> {
+            var rows = new ArrayList<Object>();
+            for (int i = codes.size() - 1; i >= 0; i--) {
+                Boolean flag = resultForCode.apply(codes.get(i));
+                if (flag != null) rows.add(new Object[]{BigDecimal.valueOf(i), 1L, flag});
+            }
+            return rows;
+        });
+    }
+
+    private List<List<String>> mockBulkRows(Function<List<String>, List<Object>> resultForBatch) {
+        // Constructor injection is retained in the service; explicitly supply the mock persistence context.
+        org.springframework.test.util.ReflectionTestUtils.setField(studentService, "entityManager", entityManager);
+        List<List<String>> batches = new ArrayList<>();
+        when(entityManager.createNativeQuery(anyString())).thenAnswer(create -> {
+            String sql = create.getArgument(0);
+            Query query = mock(Query.class);
+            var bindings = new TreeMap<Integer, String>();
+            when(query.setParameter(anyInt(), any())).thenAnswer(bind -> {
+                Integer ordinal = bind.getArgument(0);
+                String code = bind.getArgument(1);
+                assertThat(bindings.put(ordinal, code)).isNull();
+                return query;
+            });
+            when(query.getResultList()).thenAnswer(execute -> {
+                List<String> codes = List.copyOf(bindings.values());
+                assertThat(codes).isNotEmpty();
+                assertThat(codes.size()).isLessThanOrEqualTo(200);
+                assertThat(codes).doesNotHaveDuplicates().allMatch(code -> !code.isBlank());
+                var select = Pattern.compile(
+                        "(?is)\\bselect\\s+(\\d+)\\s+as\\s+lookup_ordinal\\s*,\\s*s\\.id\\s*,"
+                                + "\\s*s\\.is_general\\s+from\\s+subjects\\s+s\\s+where"
+                                + "\\s+s\\.subject_code\\s*=\\s*\\?(\\d+)"
+                ).matcher(sql);
+                int expectedOrdinal = 0;
+                while (select.find()) {
+                    assertThat(Integer.parseInt(select.group(1))).isEqualTo(expectedOrdinal);
+                    assertThat(Integer.parseInt(select.group(2))).isEqualTo(expectedOrdinal + 1);
+                    assertThat(bindings).containsKey(expectedOrdinal + 1);
+                    expectedOrdinal++;
+                }
+                assertThat(expectedOrdinal).isEqualTo(codes.size());
+                for (String code : codes) {
+                    assertThat(sql).doesNotContain(code);
+                }
+                batches.add(codes);
+                return resultForBatch.apply(codes);
+            });
+            return query;
+        });
+        return batches;
+    }
+
+    private void stubRawManagementRecords(List<String> codes) {
+        var schedule = ExamSchedule.builder().id(901L).academicTerm("2026.1").status("PUBLISHED").build();
+        var rows = new ArrayList<Object[]>();
+        for (int i = 0; i < codes.size(); i++) {
+            Subject subject = Subject.builder().subjectCode(codes.get(i)).subjectName("Raw code").build();
+            rows.add(registrationProjection(managementRegistration(i + 1L, "46SV01", subject, schedule)));
+        }
+        when(registrationRepository.findManagementRows()).thenReturn(rows);
+        when(studentEnrollmentRepository.findManagementRows()).thenReturn(List.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100, 200, 201, 401})
+    void managementBulkLookupBatchesPreserveDistinctRawInputAndProviderOrdinals(int distinctCount) {
+        var distinct = new ArrayList<String>();
+        for (int i = 0; i < distinctCount; i++) {
+            // Distinct raw aliases of the same database subject straddle adjacent chunks.
+            distinct.add(i == 0 ? "RAW-ALIAS" : i == 200 ? "raw-alias " : "RAW-" + i);
+        }
+        var inputs = new ArrayList<>(distinct);
+        inputs.add(distinct.getFirst());
+        inputs.add(null);
+        inputs.add(" \t ");
+        stubRawManagementRecords(inputs);
+
+        List<List<String>> batches = mockBulkRows(codes -> {
+            var rows = new ArrayList<Object>();
+            for (int ordinal = codes.size() - 1; ordinal >= 0; ordinal--) {
+                // Same subject ID is legal for different raw aliases, including across chunks.
+                String code = codes.get(ordinal);
+                Object flag = code.startsWith("raw-alias") || code.equals("RAW-ALIAS")
+                        ? (Object) new byte[]{1}
+                        : switch (ordinal % 4) {
+                            case 0 -> Boolean.FALSE;
+                            case 1 -> BigDecimal.ONE;
+                            case 2 -> 0L;
+                            default -> new byte[]{1};
+                        };
+                rows.add(new Object[]{BigDecimal.valueOf(ordinal), 111L, flag});
+            }
+            return rows;
+        });
+
+        var page = studentService.getManagementPage(null, null, null, PageRequest.of(0, inputs.size()));
+        assertThat(page.getTotalElements()).isEqualTo(inputs.size());
+        assertThat(page.getContent()).extracting(StudentDTO::getSubjectCode)
+                .containsExactlyElementsOf(inputs);
+        assertThat(batches).hasSize((distinctCount + 199) / 200);
+        assertThat(batches.stream().flatMap(List::stream).toList()).containsExactlyElementsOf(distinct);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Boolean>> lookup = ArgumentCaptor.forClass(Map.class);
+        verify(flagClassifier).classifyManagementStudentDTOsWithGeneralFlags(any(), lookup.capture());
+        var flags = lookup.getValue();
+        assertThat(flags).hasSize(distinctCount);
+        for (int index = 0; index < distinctCount; index++) {
+            String code = distinct.get(index);
+            boolean flag = index == 0 || index == 200 || (index % 200) % 2 != 0;
+            assertThat(flags.get(code)).as("flag for raw key %s", code).isEqualTo(flag);
+        }
+        verifyNoMoreInteractions(subjectRepository);
+    }
+
+    @Test
+    void managementBulkLookupOmitsMissingRowsAndDoesNotQueryForOnlyBlankCodes() {
+        stubRawManagementRecords(java.util.Arrays.asList("RAW-MISSING", "RAW-PRESENT", "", null));
+        List<List<String>> batches = mockBulkRows(codes -> Collections.singletonList(
+                new Object[]{1, 77L, new byte[]{0}}));
+        var page = studentService.getManagementPage(null, null, null, PageRequest.of(0, 10));
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        assertThat(batches).containsExactly(List.of("RAW-MISSING", "RAW-PRESENT"));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Boolean>> lookup = ArgumentCaptor.forClass(Map.class);
+        verify(flagClassifier).classifyManagementStudentDTOsWithGeneralFlags(any(), lookup.capture());
+        assertThat(lookup.getValue()).containsExactlyEntriesOf(Map.of("RAW-PRESENT", false));
+        verifyNoMoreInteractions(subjectRepository);
+    }
+
+    @Test
+    void managementBulkLookupWithNoNonblankCodeDoesNotIssueNativeSql() {
+        stubRawManagementRecords(java.util.Arrays.asList("", null, " \u2003 "));
+        var page = studentService.getManagementPage(null, null, null, PageRequest.of(0, 10));
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        verifyNoMoreInteractions(entityManager, subjectRepository);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Boolean>> lookup = ArgumentCaptor.forClass(Map.class);
+        verify(flagClassifier).classifyManagementStudentDTOsWithGeneralFlags(any(), lookup.capture());
+        assertThat(lookup.getValue()).isEmpty();
+    }
+
+    static Stream<Arguments> invalidManagementBulkRows() {
+        return Stream.of(
+                Arguments.of("duplicate ordinal", List.of(new Object[]{0, 11L, true},
+                        new Object[]{0L, 11L, false})),
+                Arguments.of("fractional ordinal", Collections.singletonList(
+                        new Object[]{new BigDecimal("0.1"), 11L, true})),
+                Arguments.of("out-of-range ordinal", Collections.singletonList(new Object[]{1L, 11L, true})),
+                Arguments.of("negative ordinal", Collections.singletonList(new Object[]{-1, 11L, true})),
+                Arguments.of("overflow ordinal", Collections.singletonList(
+                        new Object[]{new BigDecimal("4294967296"), 11L, true})),
+                Arguments.of("null ordinal", Collections.singletonList(new Object[]{null, 11L, true})),
+                Arguments.of("null subject identity", Collections.singletonList(new Object[]{0, null, true})),
+                Arguments.of("negative subject identity", Collections.singletonList(new Object[]{0, -11L, true})),
+                Arguments.of("fractional subject identity", Collections.singletonList(new Object[]{0, new BigDecimal("1.5"), true})),
+                Arguments.of("null flag", Collections.singletonList(new Object[]{0, 11L, null})),
+                Arguments.of("invalid numeric flag", Collections.singletonList(new Object[]{0, 11L, 2})),
+                Arguments.of("fractional flag", Collections.singletonList(
+                        new Object[]{0, 11L, new BigDecimal("0.5")})),
+                Arguments.of("invalid byte value", Collections.singletonList(new Object[]{0, 11L, new byte[]{2}})),
+                Arguments.of("invalid byte length", Collections.singletonList(
+                        new Object[]{0, 11L, new byte[]{0, 1}})),
+                Arguments.of("invalid string flag", Collections.singletonList(new Object[]{0, 11L, "true"})),
+                Arguments.of("malformed row", Collections.singletonList(new Object[]{0, 11L})),
+                Arguments.of("null row", Collections.singletonList(null))
+        );
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidManagementBulkRows")
+    void managementBulkLookupFailsClosedOnMalformedProviderResult(String description, List<Object> rows) {
+        stubRawManagementRecords(List.of("RAW-01"));
+        mockBulkRows(codes -> rows);
+        assertThatThrownBy(() -> studentService.getManagementPage(null, null, null, PageRequest.of(0, 10)))
+                .as(description).isInstanceOfAny(IllegalStateException.class, NonUniqueResultException.class);
+        verify(flagClassifier, never()).classifyManagementStudentDTOsWithGeneralFlags(any(), any());
+        verifyNoMoreInteractions(subjectRepository);
     }
 
     private static StudentRegistration managementRegistration(long id, String mssv, Subject subject, ExamSchedule schedule) {

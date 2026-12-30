@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -109,12 +110,31 @@ public class StudentFlagClassifier {
      * instead of hardcoding any fixed faculty name or subject prefix.
      */
     public List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Map<String, Subject> subjectsByCode) {
-        return classifyStudentDTOs(studentList, subjectsByCode, this::extractDtoCohort, this::cleanFacultyName);
+        return classifyStudentDTOs(studentList, generalSubjectFromCatalog(subjectsByCode),
+                this::extractDtoCohort, this::cleanFacultyName);
     }
 
     /** Exact same classification and tie iteration; only memoize pure normalization per management request. */
     public List<StudentDTO> classifyManagementStudentDTOs(List<StudentDTO> studentList,
                                                           Map<String, Subject> subjectsByCode) {
+        return classifyManagementStudentDTOs(studentList, generalSubjectFromCatalog(subjectsByCode));
+    }
+
+    public List<StudentDTO> classifyManagementStudentDTOsWithGeneralFlags(List<StudentDTO> studentList,
+                                                                           Map<String, Boolean> generalFlags) {
+        return classifyManagementStudentDTOs(studentList,
+                code -> generalFlags != null && Boolean.TRUE.equals(generalFlags.get(code)));
+    }
+
+    private static Predicate<String> generalSubjectFromCatalog(Map<String, Subject> subjectsByCode) {
+        return code -> {
+            Subject subject = subjectsByCode == null ? null : subjectsByCode.get(code);
+            return subject != null && subject.isGeneral();
+        };
+    }
+
+    private List<StudentDTO> classifyManagementStudentDTOs(List<StudentDTO> studentList,
+                                                           Predicate<String> isGeneralSubject) {
         record CohortKey(String cohort, String classGroup, String mssv) {}
         record FacultyKey(String faculty, Locale locale) {}
         Map<CohortKey, Optional<CohortToken>> cohorts = new HashMap<>();
@@ -135,10 +155,10 @@ public class StudentFlagClassifier {
             if (faculties.size() < 4_096) faculties.put(key, value);
             return value;
         };
-        return classifyStudentDTOs(studentList, subjectsByCode, cohortReader, facultyReader);
+        return classifyStudentDTOs(studentList, isGeneralSubject, cohortReader, facultyReader);
     }
 
-    private List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Map<String, Subject> subjectsByCode,
+    private List<StudentDTO> classifyStudentDTOs(List<StudentDTO> studentList, Predicate<String> isGeneralSubject,
                                                  Function<StudentDTO, CohortToken> cohortReader,
                                                  Function<String, String> facultyReader) {
         if (studentList == null || studentList.isEmpty()) {
@@ -168,12 +188,9 @@ public class StudentFlagClassifier {
                 }
             }
 
-            if (!dto.isRetake() && dto.getSubjectCode() != null && subjectsByCode != null) {
-                Subject subject = subjectsByCode.get(dto.getSubjectCode());
-                if (subject != null && subject.isGeneral() && studentCohort != null
-                        && referenceCohort != null && studentCohort.value() < referenceCohort) {
-                    dto.setRetake(true);
-                }
+            if (!dto.isRetake() && dto.getSubjectCode() != null && isGeneralSubject.test(dto.getSubjectCode())
+                    && studentCohort != null && referenceCohort != null && studentCohort.value() < referenceCohort) {
+                dto.setRetake(true);
             }
 
             String studentFacultyClean = facultyReader.apply(dto.getFaculty());
