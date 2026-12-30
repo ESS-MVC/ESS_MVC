@@ -104,7 +104,12 @@ class AuthRealDbIntegrationTest {
                                                 .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"));
                         }
                         mockMvc.perform(login(testUsername, "wrong-synthetic-password"))
-                                        .andExpect(status().isLocked()).andExpect(view().name("mvc/login"));
+                                        .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"))
+                                        .andExpect(model().attribute("error", "Tên đăng nhập hoặc mật khẩu không chính xác."))
+                                        .andExpect(model().attributeDoesNotExist("retryAfterSeconds"))
+                                        .andExpect(header().doesNotExist("Retry-After"))
+                                        .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                                                result.getRequest().getSession(false)).isEmpty()));
 
                         User lockedDbUser = userRepository.findByUsername(testUsername).orElseThrow();
                         assertEquals(5, lockedDbUser.getFailedAttempts());
@@ -112,7 +117,12 @@ class AuthRealDbIntegrationTest {
                         assertNotNull(lockedDbUser.getLockedUntil());
 
                         mockMvc.perform(login(testUsername, correctPassword))
-                                        .andExpect(status().isLocked()).andExpect(view().name("mvc/login"));
+                                        .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"))
+                                        .andExpect(model().attribute("error", "Tên đăng nhập hoặc mật khẩu không chính xác."))
+                                        .andExpect(model().attributeDoesNotExist("retryAfterSeconds"))
+                                        .andExpect(header().doesNotExist("Retry-After"))
+                                        .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                                                result.getRequest().getSession(false)).isEmpty()));
                 } finally {
                         userRepository.findByUsername(testUsername).ifPresent(userRepository::delete);
                 }
@@ -339,7 +349,11 @@ class AuthRealDbIntegrationTest {
         private MockHttpSession loginAndReadSession(String code, String password, String role, String canonical)
                         throws Exception {
                 var res = mockMvc.perform(login(code, password)).andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/mvc/dashboard")).andReturn();
+                                .andExpect(redirectedUrl(switch (role) {
+                                        case "ROLE_TEACHER" -> "/mvc/teacher";
+                                        case "ROLE_STUDENT" -> "/mvc/student";
+                                        default -> "/mvc/dashboard";
+                                })).andReturn();
                 var session = (MockHttpSession) res.getRequest().getSession(false);
                 assertNotNull(session);
                 if ("admin".equals(canonical)) seededAccountSessions.add(session);

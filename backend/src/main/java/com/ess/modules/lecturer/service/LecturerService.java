@@ -177,6 +177,11 @@ public class LecturerService {
         lockSchedulingPolicy();
         lockAccountNamespace();
         Invigilator invigilator = findOrThrow(id);
+        // The persisted code identifies the linked account and historical duties; never rename it
+        // through a general profile update, even when no references are currently visible.
+        if (!java.util.Objects.equals(invigilator.getTeacherCode(), dto.getTeacherCode())) {
+            throw new BusinessException(409, "Không được đổi mã giảng viên đã lưu.");
+        }
         Optional<User> account = findMatchingTeacherAccount(invigilator.getTeacherCode());
         applyChanges(invigilator, dto);
         invigilator.setActive(dto.isActive());

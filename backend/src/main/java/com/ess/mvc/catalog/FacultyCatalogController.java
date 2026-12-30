@@ -13,7 +13,7 @@ public class FacultyCatalogController {
     private final FacultyService faculties;
 
     @GetMapping(CatalogUi.PATH + "/faculties")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EXAM_OFFICER')")
     public String list(Model model) {
         model.addAttribute("rows", faculties.getFaculties());
         return CatalogUi.VIEW + "faculties";

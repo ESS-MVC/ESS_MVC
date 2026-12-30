@@ -57,6 +57,26 @@ public class AuthSessionService {
         if (!eligibleProductionAccount(user)) throw new BadCredentialsException("Account is not eligible.");
     }
 
+    /** Preserve only the four documented roles and their existing exact unprefixed equivalents. */
+    public static String canonicalRole(String role) {
+        if (role == null) return null;
+        return switch (role) {
+            case "ADMIN", "ROLE_ADMIN" -> "ROLE_ADMIN";
+            case "EXAM_OFFICER", "ROLE_EXAM_OFFICER" -> "ROLE_EXAM_OFFICER";
+            case "TEACHER", "ROLE_TEACHER" -> "ROLE_TEACHER";
+            case "STUDENT", "ROLE_STUDENT" -> "ROLE_STUDENT";
+            default -> null;
+        };
+    }
+
+    public static boolean isSupportedRole(String role) {
+        return canonicalRole(role) != null;
+    }
+
+    private static boolean hasSupportedRole(User user) {
+        return user.getRole() != null && isSupportedRole(user.getRole().getRoleName());
+    }
+
     public record ActivePrincipal(String username, String role) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -119,7 +139,7 @@ public class AuthSessionService {
                         .filter(s -> Instant.now().isBefore(s.getExpiresAt().toInstant(ZoneOffset.UTC)))
                         .map(AuthSession::getUser)
                         .filter(u -> eligibleProductionAccount(u) && !u.isLocked() && claims.username().equals(u.getUsername())
-                                && u.getRole() != null && StringUtils.hasText(claims.role())
+                                && hasSupportedRole(u) && StringUtils.hasText(claims.role())
                                 && claims.role().equals(u.getRole().getRoleName()))
                         .map(u -> new ActivePrincipal(u.getUsername(), u.getRole().getRoleName())));
     }
@@ -163,8 +183,9 @@ public class AuthSessionService {
     }
 
     private TokenDTO mint(User user, String sid, Instant now, Instant expiresAt) {
-        if (user.getRole() == null || !StringUtils.hasText(user.getRole().getRoleName())
-                || !now.isBefore(expiresAt)) {
+        // The locked authoritative user must have one supported application role. This check is
+        // shared by initial issuance and refresh, before any session write or attempt reset.
+        if (!hasSupportedRole(user) || !now.isBefore(expiresAt)) {
             throw new BadCredentialsException(BAD_REFRESH);
         }
         Instant accessExpires = now.plusMillis(tokens.getExpirationMs()).truncatedTo(ChronoUnit.SECONDS);

@@ -29,6 +29,7 @@
     </section>
     <section class="card">
         <h2>Email nhắc thi trước 24 giờ</h2>
+        <p>Hệ thống quét mỗi giờ theo múi giờ nghiệp vụ; chỉ nhắc lịch đã công bố khi còn tối đa 24 giờ. Nếu lỡ lượt quét hoặc lần gửi thất bại, có thể gửi bù trong cửa sổ từ 22 đến 24 giờ trước lúc thi. Trạng thái SENT xác nhận dịch vụ gửi đã tiếp nhận, không bảo đảm người nhận đã đọc thư.</p>
         <dl class="facts">
             <div><dt>Đã gửi hôm nay</dt><dd th:text="${reminders.sentTodayCount}"></dd></div>
             <div><dt>Lần quét gần nhất</dt><dd th:text="${reminders.lastScanAt ?: '—'}"></dd></div>

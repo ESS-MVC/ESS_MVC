@@ -78,7 +78,7 @@ class FacultyControllerTest {
     }
 
     @Test
-    void getFacultiesReturnsSharedDatabaseCatalogForSignedInUsers() throws Exception {
+    void getFacultiesReturnsSharedDatabaseCatalogOnlyToStaff() throws Exception {
         Sort byId = Sort.by(Sort.Direction.ASC, "id");
         when(faculties.findAll(byId)).thenReturn(List.of(
                 Faculty.builder().id(1L).code("CNTT").name("Công nghệ Thông tin").build(),
@@ -88,14 +88,22 @@ class FacultyControllerTest {
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrlPattern("**/mvc/login"));
         verifyNoInteractions(faculties);
 
-        // The shared catalog is authenticated, not limited to staff.
-        var result = mvc.perform(get("/mvc/catalog/faculties").session(session("STUDENT")))
-                .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/faculties")).andReturn();
-        @SuppressWarnings("unchecked")
-        var rows = (List<FacultyDTO>) result.getModelAndView().getModel().get("rows");
-        assertThat(rows).hasSize(2);
-        assertThat(rows.get(1).getCode()).isEqualTo("KTKT");
-        assertThat(rows.get(1).getName()).isEqualTo("Kinh tế & Kế toán");
-        verify(faculties).findAll(byId);
+        for (String role : List.of("TEACHER", "STUDENT")) {
+            mvc.perform(get("/mvc/catalog/faculties").session(session(role)))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(faculties);
+
+        for (String role : List.of("ADMIN", "EXAM_OFFICER")) {
+            var result = mvc.perform(get("/mvc/catalog/faculties").session(session(role)))
+                    .andExpect(status().isOk()).andExpect(view().name("mvc/catalog/faculties")).andReturn();
+            @SuppressWarnings("unchecked")
+            var rows = (List<FacultyDTO>) result.getModelAndView().getModel().get("rows");
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(1).getCode()).isEqualTo("KTKT");
+            assertThat(rows.get(1).getName()).isEqualTo("Kinh tế & Kế toán");
+        }
+        verify(faculties, times(2)).findAll(byId);
+        verifyNoMoreInteractions(faculties);
     }
 }

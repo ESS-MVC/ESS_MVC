@@ -56,6 +56,15 @@ class MvcSessionAuthenticationFilterTest {
         assertEquals(Optional.of("new"),MvcSessionAuthenticationFilter.currentAccessToken(session));
         verify(auth).refreshAccessToken("refresh");
     }
+    @Test void unsupportedDurableRoleCannotAuthenticateOrRetainServletCredential() throws Exception {
+        var session=sessionWith(tokens("legacy-access","legacy-refresh"));
+        when(sessions.authenticateAccess("legacy-access"))
+                .thenReturn(Optional.of(new ActivePrincipal("legacy","ROLE_UNKNOWN")));
+        assertNull(authenticatedName());
+        assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(session).isEmpty());
+        verifyNoInteractions(auth);
+    }
+
     @Test void revokedOrLockedCredentialsDoNotAuthenticate() throws Exception {
         var session=sessionWith(tokens("revoked","refresh"));
         when(sessions.authenticateAccess("revoked")).thenReturn(Optional.empty());

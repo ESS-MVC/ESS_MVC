@@ -67,6 +67,49 @@ class MvcSecurityChainTest {
         mvc.perform(get("/mvc/dashboard").session(s)).andExpect(status().isOk());
         assertEquals(original,s.getId());
     }
+    @Test void signInAndAuthenticatedEntryRoutesLandInRoleSpecificDestination() throws Exception {
+        var paths = java.util.Map.of("ROLE_ADMIN", "/mvc/dashboard", "ROLE_EXAM_OFFICER", "/mvc/dashboard",
+                "ROLE_TEACHER", "/mvc/teacher", "ROLE_STUDENT", "/mvc/student");
+        for (var entry : paths.entrySet()) {
+            var role = entry.getKey();
+            var tokens = TokenDTO.builder().accessToken("access-" + role).refreshToken("refresh-" + role)
+                    .role(role).build();
+            when(auth.authenticateUser(any(), anyString())).thenReturn(tokens);
+            when(sessions.authenticateAccess(tokens.getAccessToken()))
+                    .thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("fixture", role)));
+            var result = mvc.perform(post("/mvc/login").with(csrf()).param("username","fixture")
+                            .param("password","synthetic-password"))
+                    .andExpect(redirectedUrl(entry.getValue())).andReturn();
+            var session = (MockHttpSession) result.getRequest().getSession(false);
+            assertEquals(tokens.getAccessToken(), MvcSessionAuthenticationFilter.currentAccessToken(session).orElseThrow());
+            mvc.perform(get("/mvc/login").session(session)).andExpect(redirectedUrl(entry.getValue()));
+            mvc.perform(get("/mvc/").session(session)).andExpect(redirectedUrl(entry.getValue()));
+        }
+    }
+
+    @Test void unexpectedIssuerRoleCannotBecomeAServletSessionAndIsRevoked() throws Exception {
+        var tokens = TokenDTO.builder().accessToken("unexpected-access").refreshToken("unexpected-refresh")
+                .role("ROLE_UNKNOWN").build();
+        when(auth.authenticateUser(any(), anyString())).thenReturn(tokens);
+        var result = mvc.perform(post("/mvc/login").with(csrf())
+                        .param("username","fixture").param("password","synthetic-password"))
+                .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"))
+                .andExpect(model().attributeDoesNotExist("retryAfterSeconds"))
+                .andReturn();
+        assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(result.getRequest().getSession(false)).isEmpty());
+        verify(auth).logout("Bearer unexpected-access","unexpected-refresh");
+    }
+
+    @Test void loginDashboardAndDeniedRequestCannotBeStoredBySharedCache() throws Exception {
+        var noStore = org.hamcrest.Matchers.containsString("no-store");
+        mvc.perform(get("/mvc/login")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", noStore));
+        mvc.perform(get("/mvc/dashboard").session(authenticated()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", noStore));
+        mvc.perform(get("/mvc/users").session(authenticated()))
+                .andExpect(status().isForbidden()).andExpect(header().string("Cache-Control", noStore));
+    }
+
     @Test void officerCanReadUsersButCannotCreateThem() throws Exception {
         var s=authenticated();
         when(sessions.authenticateAccess("access")).thenReturn(Optional.of(new AuthSessionService.ActivePrincipal("khaothi","ROLE_EXAM_OFFICER")));

@@ -11,6 +11,7 @@ import com.ess.common.exception.BusinessException;
 
 import java.util.OptionalLong;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,10 @@ import org.springframework.util.StringUtils;
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    // Syntactically valid BCrypt work factor matching the application's encoder. This is NOT an
+    // account hash: matches() is called only for timing mitigation and its result is ignored.
+    private static final String DUMMY_BCRYPT_HASH = "$2a$10$" + ".".repeat(53);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -59,11 +64,15 @@ public class AuthService {
 
         // 1. Kiểm tra tài khoản có bị Admin vô hiệu hóa thủ công (khóa vĩnh viễn) không
         if (loginAttemptService.isPermanentlyLocked(loginIdentifier)) {
+            consumeDummyPasswordWork(loginReq, address);
+            recordIpFailure(address);
             throw new LockedException("Tài khoản đã bị quản trị viên khóa vĩnh viễn.");
         }
 
         // 2. Kiểm tra tài khoản có đang bị tạm khóa 15 phút do Brute-force không
         if (loginAttemptService.isBlocked(loginIdentifier)) {
+            consumeDummyPasswordWork(loginReq, address);
+            recordIpFailure(address);
             long remainingMinutes = loginAttemptService.getRemainingLockMinutes(loginIdentifier);
             throw new LockedException("Tài khoản đang bị tạm khóa. Vui lòng thử lại sau " + remainingMinutes + " phút.");
         }
@@ -73,6 +82,7 @@ public class AuthService {
 
         if (user == null) {
             // Không để lộ tài khoản có tồn tại hay không
+            consumeDummyPasswordWork(loginReq, address);
             loginAttemptService.loginFailed(loginIdentifier);
             recordIpFailure(address);
             throw new BadCredentialsException("Thông tin đăng nhập không chính xác");
@@ -93,8 +103,21 @@ public class AuthService {
         }
 
         // The issuance transaction makes the final account check and resets the attempt count.
-        return address == null ? authSessions.issueForLogin(user.getId(), verifiedPasswordHash)
-                : authSessions.issueForLogin(user.getId(), verifiedPasswordHash, address);
+        try {
+            return address == null ? authSessions.issueForLogin(user.getId(), verifiedPasswordHash)
+                    : authSessions.issueForLogin(user.getId(), verifiedPasswordHash, address);
+        } catch (AuthenticationException rejected) {
+            // Account state may have changed after verification; preserve the same peer failure
+            // accounting for a denial at the final transactional issuance gate.
+            recordIpFailure(address);
+            throw rejected;
+        }
+    }
+
+    private void consumeDummyPasswordWork(LoginDTO loginReq, byte[] address) {
+        if (address != null && PasswordInputPolicy.isWithinBcryptLimit(loginReq.getPassword())) {
+            passwordEncoder.matches(loginReq.getPassword(), DUMMY_BCRYPT_HASH);
+        }
     }
 
     private void recordIpFailure(byte[] address) {

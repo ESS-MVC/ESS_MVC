@@ -83,13 +83,17 @@ class UserControllerTest {
 
     private MockHttpSession signIn(String role) throws Exception {
         var tokens = TokenDTO.builder().accessToken("account-test-access-" + role)
-                .refreshToken("account-test-refresh-" + role).build();
+                .refreshToken("account-test-refresh-" + role).role("ROLE_" + role).build();
         when(auth.authenticateUser(any(), eq("127.0.0.1"))).thenReturn(tokens);
         when(sessions.authenticateAccess(tokens.getAccessToken())).thenReturn(Optional.of(
                 new AuthSessionService.ActivePrincipal("synthetic-" + role, "ROLE_" + role)));
         var result = mockMvc.perform(post("/mvc/login").with(csrf()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("username", "synthetic-" + role).param("password", "SyntheticLogin#2026"))
-                .andExpect(redirectedUrl("/mvc/dashboard")).andReturn();
+                .andExpect(redirectedUrl(switch (role) {
+                    case "TEACHER" -> "/mvc/teacher";
+                    case "STUDENT" -> "/mvc/student";
+                    default -> "/mvc/dashboard";
+                })).andReturn();
         var session = (MockHttpSession) result.getRequest().getSession(false);
         assertNotNull(session);
         return session;

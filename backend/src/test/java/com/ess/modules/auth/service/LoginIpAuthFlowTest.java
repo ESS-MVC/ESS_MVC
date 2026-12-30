@@ -119,13 +119,57 @@ class LoginIpAuthFlowTest {
         when(encoder.matches("correct-input", "synthetic-hash")).thenReturn(true);
         when(sessions.issueForLogin(eq(81L), eq("synthetic-hash"), aryEq(testPeer)))
                 .thenReturn(TokenDTO.builder().accessToken("opaque-fixture-response")
-                        .refreshToken("synthetic-refresh-token").build());
+                        .refreshToken("synthetic-refresh-token").role("ROLE_ADMIN").build());
         performLogin("known-fixture", "correct-input")
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/mvc/dashboard"))
                 .andExpect(result -> assertEquals(Optional.of("opaque-fixture-response"),
                         MvcSessionAuthenticationFilter.currentAccessToken(result.getRequest().getSession(false))));
         verify(sessions).issueForLogin(eq(81L), eq("synthetic-hash"), aryEq(testPeer));
         verify(ips, never()).recordFailure(any());
+    }
+
+    @Test
+    void lockedAndUnknownPeerAttemptsConsumeBcryptWorkAndTheSameIpBudget() throws Exception {
+        when(accounts.isPermanentlyLocked("permanent-fixture")).thenReturn(true);
+        when(accounts.isBlocked("temporary-fixture")).thenReturn(true);
+        when(users.findByUsernameOrEmail("missing-fixture")).thenReturn(Optional.empty());
+        for (String identifier : java.util.List.of("permanent-fixture", "temporary-fixture", "missing-fixture")) {
+            performLogin(identifier, "same-presented-input")
+                    .andExpect(status().isUnauthorized()).andExpect(view().name("mvc/login"))
+                    .andExpect(model().attribute("error", "Tên đăng nhập hoặc mật khẩu không chính xác."))
+                    .andExpect(model().attributeDoesNotExist("retryAfterSeconds"))
+                    .andExpect(header().doesNotExist("Retry-After"))
+                    .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                            result.getRequest().getSession(false)).isEmpty()));
+        }
+        var hash = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(encoder, times(3)).matches(eq("same-presented-input"), hash.capture());
+        assertTrue(hash.getAllValues().stream().allMatch(hash.getValue()::equals));
+        // Confirm that the dummy path is real BCrypt work with no account lookup or issuance.
+        // The hash is only a dummy workload and is never an accepted verifier.
+        assertFalse(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(10)
+                .matches("same-presented-input", hash.getValue()));
+        verify(ips, times(3)).recordFailure(aryEq(testPeer));
+        verify(accounts, never()).loginFailed("permanent-fixture");
+        verify(accounts, never()).loginFailed("temporary-fixture");
+        verify(accounts).loginFailed("missing-fixture");
+        verify(users, never()).findByUsernameOrEmail("permanent-fixture");
+        verify(users, never()).findByUsernameOrEmail("temporary-fixture");
+        verifyNoInteractions(sessions);
+    }
+
+    @Test
+    void finalCredentialDenialAlsoConsumesPeerFailureWithoutIssuingSession() throws Exception {
+        when(users.findByUsernameOrEmail("known-fixture")).thenReturn(Optional.of(fixture()));
+        when(encoder.matches("correct-input", "synthetic-hash")).thenReturn(true);
+        when(sessions.issueForLogin(eq(81L), eq("synthetic-hash"), aryEq(testPeer)))
+                .thenThrow(new org.springframework.security.authentication.LockedException("account changed"));
+        performLogin("known-fixture", "correct-input").andExpect(status().isUnauthorized())
+                .andExpect(model().attributeDoesNotExist("retryAfterSeconds"))
+                .andExpect(result -> assertTrue(MvcSessionAuthenticationFilter.currentAccessToken(
+                        result.getRequest().getSession(false)).isEmpty()));
+        verify(ips).recordFailure(aryEq(testPeer));
+        verify(accounts, never()).loginFailedById(81L);
     }
 
     @Test
@@ -150,6 +194,6 @@ class LoginIpAuthFlowTest {
 
     private static User fixture() {
         return User.builder().id(81L).username("known-fixture").email("alias@example.test")
-                .passwordHash("synthetic-hash").build();
+                .passwordHash("synthetic-hash").role(new com.ess.modules.auth.entity.Role(1L, "ROLE_ADMIN")).build();
     }
 }

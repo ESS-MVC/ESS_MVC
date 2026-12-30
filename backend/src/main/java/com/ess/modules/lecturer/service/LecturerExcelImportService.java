@@ -9,7 +9,9 @@ import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.RoleRepository;
 import com.ess.modules.auth.repository.UserRepository;
 import com.ess.modules.lecturer.dto.LecturerDTO;
+import com.ess.modules.lecturer.entity.Faculty;
 import com.ess.modules.lecturer.entity.Invigilator;
+import com.ess.modules.lecturer.repository.FacultyRepository;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.room.dto.WorkbookValidation;
 import lombok.RequiredArgsConstructor;
@@ -75,6 +77,7 @@ public class LecturerExcelImportService {
     private static final Pattern QNU_EMAIL = Pattern.compile(LecturerDTO.QNU_EMAIL_REGEX);
 
     private final InvigilatorRepository invigilatorRepository;
+    private final FacultyRepository facultyRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
@@ -130,6 +133,9 @@ public class LecturerExcelImportService {
     private ImportPlan validateWorkbook(MultipartFile file) {
         StrictExcelHelper.validateExcelFile(file);
 
+        // Use the same authoritative catalog as the native lecturer form. Read once per
+        // validation; apply validates afresh while the scheduling mutation gate is held.
+        List<Faculty> liveFaculties = facultyRepository.findAll();
         List<Invigilator> existingInvigilators = invigilatorRepository.findAll();
         Set<String> dbCodes = new HashSet<>();
         Set<String> dbEmails = new HashSet<>();
@@ -208,10 +214,10 @@ public class LecturerExcelImportService {
                 }
 
                 Long departmentId = readDepartmentId(row, headerMap.get(COL_DEPARTMENT_ID), excelRow, errors);
-                Long facultyId = resolveFacultyId(rawFaculty);
+                Long facultyId = resolveFacultyId(rawFaculty, liveFaculties);
                 if (facultyId == null) {
                     errors.add(error(excelRow, "facultyId", rawFaculty,
-                            "Khoa / Bộ môn không hợp lệ (nhập mã 1-5 hoặc tên khoa QNU)"));
+                            "Khoa không hợp lệ hoặc chưa có ánh xạ HC-06 đã xác minh; nhập ID, mã hoặc tên trong danh mục khoa."));
                 }
 
                 String normalizedEmail = rawEmail.toLowerCase(Locale.ROOT);
@@ -312,8 +318,49 @@ public class LecturerExcelImportService {
         return null;
     }
 
-    private Long resolveFacultyId(String raw) {
-        return SubjectPolicy.resolveV23FacultyIdFromText(raw);
+    private Long resolveFacultyId(String raw, List<Faculty> liveFaculties) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim();
+        List<Faculty> exact;
+        if (value.matches("[0-9]+")) {
+            try {
+                long id = Long.parseLong(value);
+                exact = liveFaculties.stream().filter(f -> Long.valueOf(id).equals(f.getId())).toList();
+            } catch (NumberFormatException ex) {
+                return null;
+            }
+        } else {
+            String folded = SubjectPolicy.fold(value);
+            exact = liveFaculties.stream().filter(f -> folded.equals(SubjectPolicy.fold(f.getCode()))
+                    || folded.equals(SubjectPolicy.fold(f.getName()))).toList();
+        }
+        // A known exact catalog value must not silently fall back to an old alias
+        // or a different faculty. Numeric fields and ambiguous names fail closed.
+        if (exact.size() > 1) return null;
+        if (exact.size() == 1) {
+            Faculty faculty = exact.getFirst();
+            Long legacyId = SubjectPolicy.resolveV23FacultyIdFromText(value);
+            if (legacyId != null && !legacyId.equals(faculty.getId())) return null;
+            return verifiedFacultyId(faculty);
+        }
+        if (value.matches("[0-9]+")) return null;
+
+        // Preserve historical V23 alias input when no catalog name/code matched;
+        // do not infer a new faculty ID from an unfamiliar name or accept an alias
+        // from a different HC-06 group (e.g. an extended education faculty).
+        Long legacyId = SubjectPolicy.resolveV23FacultyIdFromText(value);
+        if (legacyId == null || !java.util.Objects.equals(SubjectPolicy.toSolverFacultyId(legacyId),
+                SubjectPolicy.resolveSubjectSolverFacultyId(value))) return null;
+        return liveFaculties.stream().filter(f -> legacyId.equals(f.getId()))
+                .findFirst().map(this::verifiedFacultyId).orElse(null);
+    }
+
+    private Long verifiedFacultyId(Faculty faculty) {
+        Long solverId = SubjectPolicy.toSolverFacultyId(faculty.getId());
+        // The live catalog alone does not extend the agreed HC-06 identity mapping.
+        // An unsupported ID (or a renamed/misassigned faculty) must not be guessed.
+        return solverId != null && solverId.equals(SubjectPolicy.resolveSubjectSolverFacultyId(faculty.getName()))
+                ? faculty.getId() : null;
     }
 
     private Integer parseQuota(String raw) {

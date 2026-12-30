@@ -110,6 +110,39 @@ class AuthServiceTest {
     }
 
     @Test
+    void unsupportedAuthoritativeRoleCannotIssueOrResetAccountAttempts() {
+        when(users.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        user.setFailedAttempts(2);
+        for (String role : java.util.Arrays.asList("ROLE_UNKNOWN", "ROLE_TEACHER ", "teacher", "", null)) {
+            user.setRole(new Role(100L, role));
+            assertThrows(BadCredentialsException.class,
+                    () -> sessions.issueForLogin(user.getId(), user.getPasswordHash()));
+            assertEquals(2, user.getFailedAttempts(), "Rejected role cannot reset account attempts");
+        }
+        user.setRole(null);
+        assertThrows(BadCredentialsException.class,
+                () -> sessions.issueForLogin(user.getId(), user.getPasswordHash()));
+        verifyNoInteractions(repo);
+    }
+
+    @Test
+    void unsupportedRoleCannotRefreshOrAuthenticateEvenMatchingSignedLegacyClaim() {
+        var old = issueDirect();
+        user.setRole(new Role(100L, "ROLE_UNKNOWN"));
+        String digestBefore = old.row().getRefreshTokenSha256();
+        when(users.findByUsernameForUpdate(user.getUsername())).thenReturn(Optional.of(user));
+        when(repo.findForUpdate(old.row().getId(), user.getId())).thenReturn(Optional.of(old.row()));
+        assertThrows(BadCredentialsException.class, () -> auth.refreshAccessToken(old.refresh()));
+        assertEquals(digestBefore, old.row().getRefreshTokenSha256());
+        var now = Instant.now();
+        String legacyAccess = tokens.generateSessionAccessToken(user.getUsername(), "ROLE_UNKNOWN",
+                user.getFullName(), old.row().getId(), now, now.plusSeconds(60));
+        when(repo.findActiveCandidate(old.row().getId())).thenReturn(Optional.of(old.row()));
+        assertTrue(sessions.authenticateAccess(legacyAccess).isEmpty());
+        assertTrue(sessions.authenticateAccess(old.access()).isEmpty());
+    }
+
+    @Test
     void refreshRotatesOnSameSessionAndOldRefreshCanNoLongerWin() {
         var old = issueDirect();
         when(users.findByUsernameForUpdate(user.getUsername())).thenReturn(Optional.of(user));

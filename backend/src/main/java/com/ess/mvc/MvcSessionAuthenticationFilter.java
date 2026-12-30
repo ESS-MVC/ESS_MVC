@@ -64,11 +64,13 @@ public final class MvcSessionAuthenticationFilter extends OncePerRequestFilter {
                             }
                             if (principal.isPresent()) {
                                 var p = principal.get();
-                                String role = p.role().startsWith("ROLE_") ? p.role() : "ROLE_" + p.role();
-                                var context = SecurityContextHolder.createEmptyContext();
-                                context.setAuthentication(new UsernamePasswordAuthenticationToken(
-                                        p.username(), null, List.of(new SimpleGrantedAuthority(role))));
-                                SecurityContextHolder.setContext(context);
+                                String role = AuthSessionService.canonicalRole(p.role());
+                                if (role != null) {
+                                    var context = SecurityContextHolder.createEmptyContext();
+                                    context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                                            p.username(), null, List.of(new SimpleGrantedAuthority(role))));
+                                    SecurityContextHolder.setContext(context);
+                                } else clearIfCurrent(session, observed);
                             } else clearIfCurrent(session, observed);
                         }
                     } catch (AuthenticationException rejected) {

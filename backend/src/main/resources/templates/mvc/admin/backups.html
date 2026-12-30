@@ -17,6 +17,8 @@
     Không gửi thêm yêu cầu sao lưu hoặc khôi phục cho đến khi hệ thống sẵn sàng.
     <a th:href="@{/mvc/admin/backups}">Kiểm tra lại trạng thái</a>.</p>
 
+  <p class="alert" role="note" th:unless="${overview.maintenanceMode}"><strong>Lưu trữ nhật ký trước khi khôi phục:</strong> khôi phục toàn bộ CSDL từ bản cũ có thể thay thế nhật ký kiểm toán phát sinh sau thời điểm sao lưu. Trước khi xác nhận, người vận hành phải lưu và xác minh bản nhật ký được bảo vệ ngoài máy chủ; đối chiếu lại nhật ký sau khôi phục trước khi mở truy cập. Bảy bản sao SQL cục bộ không thay thế yêu cầu lưu trữ nhật ký tối thiểu 5 năm.</p>
+
   <section class="card" aria-labelledby="catalog-title">
     <h2 id="catalog-title">Danh mục sao lưu <small class="muted" th:text="|(${#lists.size(overview.items)})|"></small></h2>
     <p class="notice" role="status" th:unless="${overview.maintenanceMode}">Hệ thống sẵn sàng.</p>

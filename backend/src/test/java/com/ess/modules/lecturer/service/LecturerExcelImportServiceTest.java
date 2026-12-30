@@ -6,7 +6,9 @@ import com.ess.modules.auth.entity.Role;
 import com.ess.modules.auth.entity.User;
 import com.ess.modules.auth.repository.RoleRepository;
 import com.ess.modules.auth.repository.UserRepository;
+import com.ess.modules.lecturer.entity.Faculty;
 import com.ess.modules.lecturer.entity.Invigilator;
+import com.ess.modules.lecturer.repository.FacultyRepository;
 import com.ess.modules.lecturer.repository.InvigilatorRepository;
 import com.ess.modules.room.entity.Room;
 import com.ess.modules.schedule.entity.ExamSession;
@@ -55,11 +57,23 @@ class LecturerExcelImportServiceTest {
     void namespaceLockFixture() {
         org.mockito.Mockito.lenient().when(roleRepository.lockAccountIdentifierNamespace())
                 .thenReturn(java.util.Optional.of(new com.ess.modules.auth.entity.Role(1L,"ROLE_ADMIN")));
+        org.mockito.Mockito.lenient().when(facultyRepository.findAll()).thenReturn(v23Faculties());
     }
 
 
     @Mock
     private InvigilatorRepository invigilatorRepository;
+
+    @Mock
+    private FacultyRepository facultyRepository;
+
+    private static List<Faculty> v23Faculties() {
+        return List.of(new Faculty(1L,"CNTT","Công nghệ Thông tin"),
+                new Faculty(2L,"TOAN","Toán & Thống kê"),
+                new Faculty(3L,"KTKT","Kinh tế & Kế toán"),
+                new Faculty(4L,"KT","Kỹ thuật"),
+                new Faculty(5L,"NN","Ngoại ngữ"));
+    }
 
     @Mock
     private UserRepository userRepository;
@@ -95,6 +109,76 @@ class LecturerExcelImportServiceTest {
                     out.toByteArray()
             );
         }
+    }
+
+    @Test
+    void approvedExtendedFacultyMustBePresentInLiveCatalogAndMatchHc06() throws IOException {
+        var rows = new ArrayList<>(v23Faculties());
+        rows.add(new Faculty(6L, "POL", "Lý luận chính trị"));
+        rows.add(new Faculty(7L, "PED", "Sư phạm"));
+        when(facultyRepository.findAll()).thenReturn(rows);
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        when(invigilatorRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(roleRepository.findByRoleName("ROLE_TEACHER")).thenReturn(Optional.of(new Role(3L, "ROLE_TEACHER")));
+        when(userRepository.findByUsername(anyString())).thenAnswer(inv -> Optional.of(
+                User.builder().username(inv.getArgument(0)).role(new Role(3L, "ROLE_TEACHER")).build()));
+        var file = buildExcel(LecturerExcelImportService.REQUIRED_HEADERS, List.of(
+                List.of("GV601", "A", "6", "a@qnu.edu.vn", "", "8"),
+                List.of("GV602", "B", "POL", "b@qnu.edu.vn", "", "8"),
+                List.of("GV703", "C", "Sư phạm", "c@qnu.edu.vn", "", "8")));
+
+        assertThat(importService.previewLecturersExcel(file).clean()).isTrue();
+        assertThat(importService.importLecturersFromExcel(file).getImportedRows()).isEqualTo(3);
+        verify(invigilatorRepository).saveAll(org.mockito.ArgumentMatchers.argThat(saved -> {
+            var people = new ArrayList<Invigilator>();
+            saved.forEach(people::add);
+            Subject politics = Subject.builder().subjectName("Triết học").faculty("Lý luận chính trị").build();
+            Subject education = Subject.builder().subjectName("Giáo dục").faculty("Sư phạm").build();
+            return people.size() == 3 && SubjectPolicy.matchesResponsibleFaculty(politics, people.get(0))
+                    && SubjectPolicy.matchesResponsibleFaculty(politics, people.get(1))
+                    && SubjectPolicy.matchesResponsibleFaculty(education, people.get(2))
+                    && !SubjectPolicy.matchesResponsibleFaculty(politics, people.get(2));
+        }));
+    }
+
+    @Test
+    void unknownLiveFacultyOrContradictoryIdentityDoesNotFallBackToLegacyAlias() throws IOException {
+        var rows = new ArrayList<>(v23Faculties());
+        rows.add(new Faculty(6000001L, "EXTRA", "Khoa Công nghệ Thông tin")); // exact name collides with old CNTT alias
+        rows.add(new Faculty(6L, "WRONG", "Vật lý")); // ID 6 is not the HC-06 Vật lý group
+        when(facultyRepository.findAll()).thenReturn(rows);
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        var file = buildExcel(LecturerExcelImportService.REQUIRED_HEADERS, List.of(
+                List.of("GV001", "A", "Khoa Công nghệ Thông tin", "a@qnu.edu.vn", "", "8"),
+                List.of("GV002", "B", "6000001", "b@qnu.edu.vn", "", "8"),
+                List.of("GV003", "C", "WRONG", "c@qnu.edu.vn", "", "8"),
+                List.of("GV004", "D", "1", "d@qnu.edu.vn", "", "8")));
+
+        var result = importService.importLecturersFromExcel(file);
+        assertThat(result.getImportedRows()).isZero();
+        assertThat(result.getFailedRows()).isEqualTo(3);
+        assertThat(result.getErrors()).allSatisfy(error -> assertThat(error.getField()).isEqualTo("facultyId"));
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void applyRevalidatesLiveFacultyAndRejectsMissingOrAmbiguousReferences() throws IOException {
+        var file = buildExcel(LecturerExcelImportService.REQUIRED_HEADERS, List.of(
+                List.of("GV101", "A", "CNTT", "a@qnu.edu.vn", "", "8"),
+                List.of("GV102", "B", "Công nghệ Thông tin", "b@qnu.edu.vn", "", "8"),
+                List.of("GV103", "C", "KTKT", "c@qnu.edu.vn", "", "8")));
+        var changed = List.of(new Faculty(1L, "CNTT", "Công nghệ Thông tin"),
+                new Faculty(6L, "POL", "Cong nghe thong tin"));
+        when(facultyRepository.findAll()).thenReturn(v23Faculties(), changed);
+        when(invigilatorRepository.findAll()).thenReturn(List.of());
+        assertThat(importService.previewLecturersExcel(file).clean()).isTrue();
+        var result = importService.importLecturersFromExcel(file);
+        assertThat(result.getImportedRows()).isZero();
+        assertThat(result.getFailedRows()).isEqualTo(2);
+        assertThat(result.getErrors()).allSatisfy(error -> assertThat(error.getField()).isEqualTo("facultyId"));
+        verify(invigilatorRepository, never()).saveAll(anyList());
+        verify(userRepository, never()).saveAll(anyList());
     }
 
     private static List<String> headersWithDepartment() {

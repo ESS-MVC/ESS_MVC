@@ -318,6 +318,26 @@ class LecturerServiceTest {
     }
 
     @Test
+    void updateLecturerRejectsForgedIdentityBeforeOtherProfileOrAccountChanges() {
+        Invigilator existing = teacher(1L);
+        when(invigilatorRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        for (String attemptedCode : new String[] {"GV002", "gv001", "GV001 ", null}) {
+            BusinessException failure = assertThrows(BusinessException.class,
+                    () -> lecturerService.updateLecturer(1L, validDto().teacherCode(attemptedCode)
+                            .maxDutySlots(9).isActive(false).build()));
+            assertEquals(409, failure.getCode());
+        }
+        assertEquals("GV001", existing.getTeacherCode());
+        assertEquals("Giảng viên 1", existing.getFullName());
+        assertEquals("gv1@qnu.edu.vn", existing.getEmail());
+        assertEquals(5, existing.getMaxDutySlots());
+        assertTrue(existing.isActive());
+        verify(invigilatorRepository, never()).save(any());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
     @DisplayName("Ngừng phân công: giảng viên chuyển sang không hoạt động")
     void deactivateLecturer_SetsInactive() {
         Invigilator existing = teacher(1L);
