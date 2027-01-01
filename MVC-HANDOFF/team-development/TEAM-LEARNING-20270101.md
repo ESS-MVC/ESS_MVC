@@ -90,10 +90,10 @@ Hệ thống quản lý và xếp lịch thi theo kiến trúc Spring MVC. Mỗi
 
 | Thứ tự | Thành viên | Thao tác minh họa |
 |---|---|---|
-| 1 | Dương | Đăng ký lịch bận của giảng viên; kiểm tra dữ liệu trùng |
-| 2 | Khôi | Preflight, sinh lịch, so sánh các phương án thực sự được tạo và giải thích ràng buộc |
-| 3 | Đông | Đăng nhập theo vai trò, giới thiệu ngắn danh mục; chỉnh phòng/ca trên lịch nháp và minh họa việc từ chối khi xung đột |
-| 4 | Hoàng | Duyệt, công bố lịch, tra cứu SBD và xem audit |
+| 1 | Dương | Mở ứng dụng, đăng nhập tài khoản giảng viên, đăng ký lịch bận và kiểm tra dữ liệu trùng |
+| 2 | Khôi | Chuyển sang tài khoản cán bộ khảo thí; preflight, sinh lịch, so sánh phương án và giải thích ràng buộc |
+| 3 | Đông | Giải thích đăng nhập và phân quyền đã sử dụng; giới thiệu ngắn danh mục, chỉnh phòng/ca trên lịch nháp và thử tình huống xung đột |
+| 4 | Hoàng | Chuyển sang vai trò quản trị để duyệt/công bố lịch đã gửi duyệt, sau đó dùng tài khoản sinh viên tra cứu SBD; xem audit bằng vai trò được phép |
 
 Kết thúc bằng phần hỏi đáp chung. Mỗi người giải thích một luồng nghiệp vụ hoàn chỉnh và một trường hợp bị từ chối. Không cần demo riêng từng thao tác CRUD, import hay xuất báo cáo.
 
