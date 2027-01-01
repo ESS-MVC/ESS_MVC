@@ -73,8 +73,12 @@ class InvigilatorDutyServiceTest {
                 auditLogService, withdrawalEmailService,
                 teacherDutyPortalService, teacherDutyExportPortalService,
                 System.getProperty("java.io.tmpdir"));
-        invigilatorDutyService.setClock(java.time.Clock.fixed(java.time.LocalDateTime.of(2026, 12, 20, 7, 0)
-                .atZone(java.time.ZoneId.systemDefault()).toInstant(), java.time.ZoneId.systemDefault()));
+        java.time.Clock fixtureClock = java.time.Clock.fixed(java.time.LocalDateTime.of(2026, 12, 20, 7, 0)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant(), java.time.ZoneId.systemDefault());
+        invigilatorDutyService.setClock(fixtureClock);
+        // Approval has its own clock; freeze it so the quota tests reach the quota checks.
+        ((WithdrawalApprovalService) org.springframework.test.util.ReflectionTestUtils.getField(
+                invigilatorDutyService, "withdrawalApprovalService")).setClock(fixtureClock);
 
         activeTeacher = Invigilator.builder()
                 .id(100L)

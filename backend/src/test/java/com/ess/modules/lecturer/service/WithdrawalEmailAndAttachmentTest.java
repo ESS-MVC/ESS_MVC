@@ -70,6 +70,9 @@ class WithdrawalEmailAndAttachmentTest {
                 auditLogService, emailService,
                 mock(TeacherDutyPortalService.class), mock(TeacherDutyExportPortalService.class),
                 tempUploadDir.toString());
+        // Synthetic approval sessions in this class use December 2026 exam dates.
+        ((WithdrawalApprovalService) org.springframework.test.util.ReflectionTestUtils.getField(
+                service, "withdrawalApprovalService")).setClock(clockAt(LocalDateTime.of(2026, 12, 20, 7, 0)));
     }
 
     private Clock clockAt(LocalDateTime dateTime) {
