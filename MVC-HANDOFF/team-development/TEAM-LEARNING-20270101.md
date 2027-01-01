@@ -13,6 +13,46 @@ Hệ thống quản lý và xếp lịch thi theo kiến trúc Spring MVC. Mỗi
 
 **Luồng nghiệp vụ chung:** Chuẩn bị dữ liệu → Chuẩn bị giảng viên → Sinh lịch → Điều chỉnh lịch → Duyệt, công bố và tra cứu.
 
+### Ma trận phạm vi học — tránh trùng lặp
+
+Mỗi dòng dưới đây có **một người học sâu và giải thích nghiệp vụ**. Thành viên khác chỉ tìm hiểu đầu vào/đầu ra để kết nối chức năng của mình. Đây là phân công học và báo cáo, không thay đổi quyền sửa source hoặc ownership kỹ thuật.
+
+| Mã | Chức năng cụ thể | Người học sâu | Ranh giới phối hợp |
+|---|---|---|---|
+| K01 | Cấu hình 9 HC, Validator và chính sách phòng/GV | Khôi | Đông/Hoàng gọi bộ kiểm tra; không học lại thuật toán từng HC. |
+| K02 | 6 SC, Fitness, phân cụm và đánh giá chất lượng | Khôi | Các thành viên khác hiểu ý nghĩa kết quả, không tính lại Fitness. |
+| K03 | Preflight, Solver, tìm kiếm DFS/quay lui/pruning, phân bổ ca/phòng/GV tự động | Khôi | Đông cung cấp catalog; Dương cung cấp tài nguyên GV; Hoàng cung cấp dữ liệu SV. |
+| K04 | Design C: lớp học phần, GV trực tiếp, liên kết roster và compiler | Khôi | Hoàng quản lý hồ sơ/đăng ký SV và xếp ghế, không thay quy tắc Design C. |
+| K05 | Sinh, theo dõi tiến độ, so sánh và lựa chọn phương án | Khôi | Hoàng tiếp nhận phương án đã chọn để duyệt/công bố. |
+| D01 | Danh mục khoa (tra cứu danh sách mã/tên khoa) | Đông | Dương tra cứu để gắn GV vào khoa có sẵn; không tạo/sửa khoa từ Excel GV. |
+| D02 | Danh mục phòng, tìm/lọc/phân trang | Đông | Khôi dùng phòng để Solver chọn; Hoàng dùng phòng khi xem danh sách thí sinh. |
+| D03 | Danh mục môn, hình thức thi, thời lượng, bộ môn phụ trách, tìm/lọc | Đông | Khôi áp dụng chính sách xếp lịch, Dương dùng bộ môn/khoa từ dữ liệu hiện có. |
+| D04 | Excel phòng/môn và cơ chế import preview/apply chung | Đông | Dương học dữ liệu/validation Excel GV/lịch bận; Hoàng học dữ liệu/validation Excel SV. |
+| D05 | Scanner, chỉnh dữ liệu lỗi, xác nhận dữ liệu sạch | Đông | Khôi học preflight tính khả thi của kỳ thi, không trùng với scanner danh mục. |
+| D06 | Cấu hình ca thi, khung thời gian và khóa tài nguyên | Đông | Khôi đọc các cấu hình/interval/block để áp dụng HC trong Solver/Validator. |
+| D07 | Đăng nhập, đăng xuất, session và RBAC/CSRF | Đông | Dương/Hoàng dùng principal và quyền để thực hiện nghiệp vụ portal, không giải thích lại Spring Security. |
+| D08 | Tạo/import tài khoản, khóa/kích hoạt, đổi/reset mật khẩu | Đông | Dương/Hoàng hiểu liên kết tài khoản với GV/SV, không học lại quy trình quản trị tài khoản. |
+| D09 | Chỉnh lịch thủ công: kéo/thả, đổi phòng/ca, kiểm tra trước lưu | Đông | Khôi giải thích HC/Validator; Đông giải thích tiếp nhận yêu cầu, trạng thái, gọi kiểm tra và lưu/từ chối. |
+| D10 | Điều động, thay giám thị, duyệt yêu cầu điều động, đồng coi | Đông | Dương chỉ hiểu phía GV gửi/xem yêu cầu; Khôi cung cấp quy tắc HC; Hoàng duyệt toàn bộ lịch, không duyệt thay nghiệp vụ điều động. |
+| DU01 | Danh sách/hồ sơ giảng viên, khoa/bộ môn và định mức | Dương | Đông cung cấp danh mục khoa; Khôi dùng quota khi xếp lịch. |
+| DU02 | Excel giảng viên, đối chiếu dữ liệu khoa/bộ môn | Dương | Dùng cơ chế import chung của Đông; không học sâu Excel phòng/môn. |
+| DU03 | Lịch bận từng ca, Excel lịch bận, kiểm tra tồn tại/trùng | Dương | Khôi áp dụng bận trong Solver/Validator; Đông kiểm tra bận khi gọi lõi trong chỉnh lịch. |
+| DU04 | Portal GV, xem/xuất lịch coi thi của chính giảng viên | Dương | Đông sở hữu phần học về authentication; Dương học truy vấn lịch và quyền trên bản ghi của GV. |
+| H01 | Hồ sơ SV, enrollment, phân loại và quản lý danh sách | Hoàng | Khôi dùng dữ liệu để compile Design C và xếp lịch; không học sâu CRUD SV. |
+| H02 | Excel sinh viên, kiểm tra dữ liệu/định danh và bảo toàn roster | Hoàng | Dùng import chung của Đông; tuân thủ Design C của Khôi. |
+| H03 | Quản lý roster, phân phòng từ danh sách đã xác định, xếp ghế/SBD | Hoàng | Khôi phụ trách thuật toán phân bổ phòng/roster lúc sinh lịch; Hoàng phụ trách màn hình và xử lý roster/seating sau đó. |
+| H04 | Gửi duyệt, duyệt, công bố, khóa và mở khóa lịch | Hoàng | Khôi cung cấp validator; Đông chỉnh lịch trước khi công bố, không học sâu vòng đời công bố. |
+| H05 | Portal SV, tra cứu ngày/ca/phòng/SBD/ghế, xuất phiếu thi | Hoàng | Đông cung cấp xác thực; Hoàng hiểu lọc lịch công bố và bảo vệ thông tin học sinh/sinh viên. |
+| H06 | Thống kê, báo cáo và xuất điểm danh | Hoàng | Đông xuất catalog phòng/môn; Dương xuất dữ liệu/lịch GV. |
+| H07 | Thông báo, nhắc lịch và retry | Hoàng | Đông và Khôi chỉ hiểu sự kiện phát sinh, không học lại quy trình gửi thông báo. |
+| H08 | Audit Log, sao lưu và phục hồi | Hoàng | Những người khác hiểu thao tác mình tạo audit; không học sâu cơ chế backup/restore. |
+
+**Ba ví dụ cần phân biệt:**
+
+- Đông cung cấp danh mục khoa; Dương nhập giảng viên rồi đối chiếu khoa hiện có; Khôi dùng khoa phụ trách môn/giảng viên để áp dụng HC-06.
+- Khôi sinh lịch và cung cấp `HardConstraintValidator`; Đông chỉnh lịch nháp và gọi Validator; Hoàng duyệt/công bố lịch sau khi kiểm tra lại. Không có ba bộ ràng buộc riêng.
+- Cùng dùng `WorkbookImportMvcController` nhưng Đông học cơ chế preview/apply và nhánh phòng/môn; Dương học nhánh GV/lịch bận; Hoàng học nhánh SV. Mỗi người chỉ đọc handler và Service đúng nghiệp vụ của mình.
+
 ## 2. Trương Văn Khôi — Lõi xếp lịch tự động
 
 | Nhóm chức năng | File xử lý chính | Nội dung cần nắm |
