@@ -86,16 +86,16 @@ Hệ thống quản lý và xếp lịch thi theo kiến trúc Spring MVC. Mỗi
 
 ## 6. Kịch bản demo nhóm
 
-**Chuẩn bị trước:** tài khoản demo, danh mục phòng/môn, lớp học phần và dữ liệu giảng viên/sinh viên. Cả nhóm dùng chung một bộ dữ liệu thử nghiệm. Mỗi thành viên trình bày một lượt duy nhất.
+Cả nhóm dùng một bộ dữ liệu thử nghiệm đã chuẩn bị, không chạy lại benchmark lớn.
 
-| Thứ tự | Thành viên | Thao tác minh họa |
+| Bước | Thành viên | Thao tác minh họa |
 |---|---|---|
-| 1 | Dương | Mở ứng dụng, đăng nhập tài khoản giảng viên, đăng ký lịch bận và kiểm tra dữ liệu trùng |
-| 2 | Khôi | Chuyển sang tài khoản cán bộ khảo thí; preflight, sinh lịch, so sánh phương án và giải thích ràng buộc |
-| 3 | Đông | Giải thích đăng nhập và phân quyền đã sử dụng; giới thiệu ngắn danh mục, chỉnh phòng/ca trên lịch nháp và thử tình huống xung đột |
-| 4 | Hoàng | Chuyển sang vai trò quản trị để duyệt/công bố lịch đã gửi duyệt, sau đó dùng tài khoản sinh viên tra cứu SBD; xem audit bằng vai trò được phép |
-
-Kết thúc bằng phần hỏi đáp chung. Mỗi người giải thích một luồng nghiệp vụ hoàn chỉnh và một trường hợp bị từ chối. Không cần demo riêng từng thao tác CRUD, import hay xuất báo cáo.
+| 1 | Đông | Đăng nhập, kiểm tra danh mục phòng và môn học |
+| 2 | Dương | Đăng ký lịch bận của giảng viên |
+| 3 | Khôi | Preflight, sinh lịch, so sánh các phương án thực sự được tạo |
+| 4 | Đông | Thử chỉnh phòng/ca gây xung đột, giải thích việc từ chối |
+| 5 | Hoàng | Duyệt, công bố lịch, tra cứu SBD và xem audit |
+| 6 | Cả nhóm | Giải thích luồng dữ liệu, một trường hợp hợp lệ và một trường hợp bị từ chối |
 
 ## 7. Cách đọc source
 
@@ -103,3 +103,60 @@ Mỗi thành viên bắt đầu từ chức năng trên giao diện, lần theo 
 
 - **Source tham chiếu:** [phiên bản MVC đã nghiệm thu](https://github.com/ESS-MVC/ESS_MVC/tree/75fbe10db4f693e1b97510302e38ced22e886163). Các file trên liên kết trực tiếp đến phiên bản này; dev chưa tích hợp đầy đủ candidate.
 - Phân công là phạm vi học, demo và phối hợp nghiệp vụ MVC; Jira ESS API, ownership kỹ thuật và quy tắc bảo vệ nhánh vẫn giữ nguyên. File dùng chung chỉ đọc phần liên quan; sửa code theo ownership và PR được Khôi duyệt.
+
+## 8. Hướng dẫn học và luyện bảo vệ theo từng thành viên
+
+Không học bằng cách mở tất cả file rồi đọc từ đầu đến cuối. Với mỗi bài, hãy chạy một thao tác nhỏ trên giao diện, mở Controller tương ứng, dùng IntelliJ **Ctrl+B** để đi đến method được gọi, theo tiếp Service và Repository. Quay lại giao diện để thấy kết quả. Tự ghi lại một sơ đồ gồm: dữ liệu vào → kiểm tra → xử lý → lưu/đọc → kết quả. Sau đó thử một trường hợp không hợp lệ. Các file trong mục 2–5 là bản đồ tra cứu; không yêu cầu thuộc lòng.
+
+### Khôi — học cách hệ thống tự sinh lịch
+
+| Thứ tự học | Thực hành trước | Đọc code và mục tiêu |
+|---|---|---|
+| 1. Hiểu dữ liệu bài toán | Mở lớp học phần, xem môn, danh sách SV, GV trực tiếp, phòng và ca thi. | `CourseSectionService` → `SectionDemandCompiler`. Giải thích Design C: cùng một môn có thể có nhiều lớp; giữ đúng roster và giảng viên trực tiếp, không gom tùy tiện. |
+| 2. Hiểu các quy tắc | Quan sát ví dụ phòng trùng giờ, giám thị bận, phòng sai loại. | `ConstraintConfigService` → `HardConstraintValidator`. Hiểu đầu vào, từng HC bắt buộc, kết quả lỗi và lý do không được lưu nghiệm sai. Nhớ 3 loại phòng và 60/90/120 phút. |
+| 3. Hiểu Solver | Dùng dữ liệu nhỏ, preflight rồi sinh lịch. Theo dõi tiến độ và phương án. | `ScheduleWorkbenchController` → `ScheduleOptimizationService` → `SectionAwarePlanningService` → `SectionCandidatePlanner`. Giải thích chọn ca/phòng/giám thị, DFS, quay lui khi bế tắc; pruning loại nhánh thiếu sức chứa/giám thị chắc chắn không thể hoàn thành. Không cần học mọi nhánh tối ưu ngay. |
+| 4. Hiểu điểm và kết quả | Mở bảng so sánh phương án và báo cáo SC. | `SoftConstraintEvaluator` → `ScheduleComparisonServiceImpl`. Hiểu HC là điều kiện hợp lệ; SC là penalty có trọng số, Fitness đánh giá chất lượng; SC06 là ưu tiên, không phải bắt buộc. Nếu Fitness bằng nhau, cần hiểu tiêu chí phân hạng thực tế; không nói thuật toán bảo đảm tối ưu toàn cục. |
+
+**Câu hỏi tự luyện:** Solver và Validator khác nhau thế nào? Vì sao thử một phòng có thể quay lui? Design C có tác dụng gì? Hai phương án cùng hợp lệ thì so sánh thế nào? Nếu thiếu phòng LAB thì hệ thống xử lý ra sao?  
+**Ưu tiên:** bài 1–4 là trọng tâm. Phần kéo thả và công bố chỉ cần biết chúng gọi lại ràng buộc dùng chung.
+
+### Đông — học dữ liệu, xác thực và chỉnh lịch
+
+| Thứ tự học | Thực hành trước | Đọc code và mục tiêu |
+|---|---|---|
+| 1. Đăng nhập | Thử mật khẩu sai rồi đúng, xem chức năng của các vai trò. | `MvcAuthController` → `AuthService` → `AuthSessionService` → `UserRepository`. Hiểu kiểm credential, BCrypt, session, chuyển hướng; `MvcSecurityConfig` và filter kiểm quyền khi gửi request, không phải chỉ ẩn menu. |
+| 2. Danh mục | Tìm phòng theo mã, lọc loại phòng, tìm môn theo mã/tên; chuyển trang. | `RoomCatalogController` → `RoomService` → `RoomRepository` → `rooms.html`. Sau đó đọc tương tự cho khoa/môn. Hiểu validation, keyword/filter trước phân trang và lý do không lấy toàn bộ dữ liệu rồi chia trang. |
+| 3. Excel, scanner và khung ca | Preview một file có dòng lỗi; sửa lỗi, xác nhận; xem cấu hình ca. | `WorkbookImportMvcController` và service theo loại catalog; `MasterDataValidationMvcController` → `DataValidationScannerServiceImpl`; `ExamTimeframeServiceImpl`. Phân biệt preview và apply, không ghi dữ liệu dở dang khi validation thất bại. |
+| 4. Chỉnh lịch | Trên lịch nháp, thử chuyển ca/phòng gây xung đột, rồi thử một vị trí hợp lệ. | `ScheduleMatrixController` → `ExamScheduleServiceImpl` → `ScheduleEditPolicy` và `HardConstraintValidator` dùng chung. Đông giải thích nhận thao tác, quyền, trạng thái, kiểm chứng, lưu hoặc rollback; Khôi giải thích chi tiết HC và thuật toán. |
+| 5. Điều động và tài khoản | Xem yêu cầu điều động, chọn người thay phù hợp; xem quản lý tài khoản. | `WithdrawalReviewMvcController` → `WithdrawalApprovalService` → `ReplacementCandidateService`; `CoInvigilationProposalService`. Hiểu đủ điều kiện mới thay người. `AccountManagementMvcController` → `UserService` quản lý tài khoản, đổi/reset mật khẩu. |
+
+**Câu hỏi tự luyện:** Tại sao đăng nhập đúng chưa chắc có quyền vào mọi trang? Preview Excel có ghi database chưa? Chỉnh lịch có chạy lại Solver không? Nếu đổi phòng sai loại hoặc giám thị sai khoa thì sao?  
+**Ưu tiên:** học thật chắc bài 1, 2, 4 trước; bài 3 và 5 nối tiếp sau.
+
+### Dương — học một luồng giảng viên hoàn chỉnh
+
+| Thứ tự học | Thực hành trước | Đọc code và mục tiêu |
+|---|---|---|
+| 1. Hồ sơ giảng viên | Xem danh sách, tìm GV, xem khoa/bộ môn và cập nhật định mức hợp lệ. | `LecturerCatalogController` → `LecturerService` → `InvigilatorRepository` → `lecturers.html`. Hiểu dữ liệu gốc, kiểm đầu vào và quyền chỉnh sửa. |
+| 2. Lịch bận | Đăng ký một ngày/ca; thử đăng ký trùng; xem lại danh sách bận. | `LecturerBusyTimeController` → `LecturerService` → `LecturerBusyTimeRepository` → `busy-times.html`. Hiểu kiểm tra mã GV, ngày, ca, trùng và quyền chỉ xem/sửa bản ghi được phép. |
+| 3. Excel và portal | Dùng mẫu Excel giảng viên/lịch bận để preview; xem lịch coi thi đã công bố của chính GV. | `LecturerExcelImportService`, `BusyTimeExcelImportService`; `TeacherPortalMvcController` → `TeacherDutyPortalService` → `DutyQueryService` → `teacher-duties.html`. Hiểu kết quả nhập và vì sao portal không hiển thị lịch người khác. |
+
+**Câu hỏi tự luyện:** Lịch bận được lưu ở đâu? Làm thế nào tránh nhập trùng? Solver lấy lịch bận để làm gì? GV có thể xem lịch của người khác không?  
+**Ưu tiên:** học bài 2 trước để demo, sau đó bài 1 và 3. Không yêu cầu giải thích code chọn cặp giám thị hay duyệt điều động.
+
+### Hoàng — học sinh viên, công bố và vận hành
+
+| Thứ tự học | Thực hành trước | Đọc code và mục tiêu |
+|---|---|---|
+| 1. Quản lý sinh viên | Tìm một SV, xem các lượt đăng ký đúng chương trình/học lại/học vượt, lọc và đổi trang. | `StudentManagementMvcController` → `StudentServiceImpl` → `StudentRepository`/enrollment. Hiểu hợp nhất dữ liệu toàn bộ trước khi phân loại/lọc/phân trang, không đếm trùng. |
+| 2. Roster và SBD | Mở chi tiết phòng thi, xem danh sách thí sinh và số ghế/SBD. | `ScheduleSeatingMvcController` → `SeatingRollCallService` → `ExamRoomStudentRepository`. Hiểu dữ liệu roster được bảo toàn; SBD/ghế sinh theo lịch hợp lệ. |
+| 3. Duyệt và tra cứu | Cán bộ gửi duyệt; quản trị phê duyệt/công bố; chuyển sang SV tra cứu. | `ScheduleLifecycleMvcController` → `ScheduleLifecycleService`, rồi `StudentPortalMvcController` → `StudentPortalServiceImpl` → `StudentExamScheduleQueryService`. Hiểu trạng thái, kiểm lại ràng buộc trước công bố, khóa lịch và che thông tin chưa công bố. |
+| 4. Báo cáo, thông báo và audit | Xem thống kê, xuất file, mở audit của thao tác công bố; xem trạng thái thông báo. | `ReportingMvcController` → `ReportServiceImpl`, `NotificationMvcController` → `EmailNotificationService`, `MvcAuditLogController` → `AuditLogServiceImpl`. Hiểu lọc đúng kỳ/phiên bản, retry và nội dung audit. |
+| 5. Sao lưu/phục hồi | Xem trang backup và một bản sao QA; giải thích quy trình phục hồi bằng bằng chứng kiểm thử. | `MvcBackupController` → `SystemAdminService` → `SystemBackupRepository`. Hiểu checksum, schema, xác nhận trước khi restore, rollback snapshot và session/cache; không restore trực tiếp database thật trong demo. |
+
+**Câu hỏi tự luyện:** Vì sao không thể công bố lịch có roster thay đổi? Khi nào sinh viên được xem SBD? Audit khác backup như thế nào? Tại sao phải kiểm checksum trước restore? Nếu restore thất bại thì xử lý ra sao?  
+**Ưu tiên:** bài 3 và 2 để trình bày chính; bài 1, 4, 5 học tiếp để trả lời phản biện.
+
+### Tiêu chí luyện tập của cả nhóm
+
+Mỗi thành viên tự thực hành một lượt demo với dữ liệu giả, chỉ ra tối thiểu một Controller/Service/Repository/View của chức năng chính và giải thích một trường hợp bị hệ thống từ chối. Không dùng kết quả demo giả hoặc tuyên bố chức năng chưa thực sự kiểm tra. Các phần dùng chung đọc vừa đủ để hiểu kết nối; không chuyển quyền ownership kỹ thuật theo phạm vi trình bày.
