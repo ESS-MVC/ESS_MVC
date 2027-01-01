@@ -86,14 +86,16 @@ Hệ thống quản lý và xếp lịch thi theo kiến trúc Spring MVC. Mỗi
 
 ## 6. Kịch bản demo nhóm
 
-| Bước | Thành viên | Thao tác minh họa |
+**Chuẩn bị trước:** tài khoản demo, danh mục phòng/môn, lớp học phần và dữ liệu giảng viên/sinh viên. Cả nhóm dùng chung một bộ dữ liệu thử nghiệm. Mỗi thành viên trình bày một lượt duy nhất.
+
+| Thứ tự | Thành viên | Thao tác minh họa |
 |---|---|---|
-| 1 | Đông | Đăng nhập, kiểm tra danh mục phòng và môn học |
-| 2 | Dương | Đăng ký lịch bận của giảng viên |
-| 3 | Khôi | Preflight, sinh lịch, so sánh các phương án thực sự được tạo |
-| 4 | Đông | Thử chỉnh phòng/ca gây xung đột, giải thích việc từ chối |
-| 5 | Hoàng | Duyệt, công bố lịch, tra cứu SBD và xem audit |
-| 6 | Cả nhóm | Giải thích luồng dữ liệu, một trường hợp hợp lệ và một trường hợp bị từ chối |
+| 1 | Dương | Đăng ký lịch bận của giảng viên; kiểm tra dữ liệu trùng |
+| 2 | Khôi | Preflight, sinh lịch, so sánh các phương án thực sự được tạo và giải thích ràng buộc |
+| 3 | Đông | Đăng nhập theo vai trò, giới thiệu ngắn danh mục; chỉnh phòng/ca trên lịch nháp và minh họa việc từ chối khi xung đột |
+| 4 | Hoàng | Duyệt, công bố lịch, tra cứu SBD và xem audit |
+
+Kết thúc bằng phần hỏi đáp chung. Mỗi người giải thích một luồng nghiệp vụ hoàn chỉnh và một trường hợp bị từ chối. Không cần demo riêng từng thao tác CRUD, import hay xuất báo cáo.
 
 ## 7. Cách đọc source
 
